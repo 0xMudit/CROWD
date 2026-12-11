@@ -7,7 +7,6 @@ import re
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import (
@@ -38,8 +37,11 @@ from crowd.models import (
     Order,
     OrderStatus,
     OutboxEvent,
+    PaymentDispute,
     PaymentEvent,
+    PaymentEventAnomaly,
     PaymentIntent,
+    PaymentRefund,
     SellerReview,
     SellerReviewReport,
     SellerVerification,
@@ -48,6 +50,7 @@ from crowd.models import (
     Watchlist,
     now_utc,
 )
+from crowd.payment_reconciliation import process_cashfree_event
 from crowd.payments import (
     CashfreeProvider,
     PaymentProviderError,
@@ -60,6 +63,8 @@ from crowd.schemas import (
     BidInput,
     DemoSellerVerification,
     LoginInput,
+    PaymentAnomalyResolutionInput,
+    PaymentRefundInput,
     RegisterInput,
     SellerReviewDecisionInput,
     SellerReviewInput,
@@ -1353,7 +1358,21 @@ def create_payment_intent(
     if not settings.cashfree_ready:
         raise HTTPException(503, "Hosted checkout is not configured")
 
-    intent = db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order.id))
+    intent = db.scalar(
+        select(PaymentIntent)
+        .where(
+            PaymentIntent.order_id == order.id,
+            PaymentIntent.buyer_id == order.buyer_id,
+            PaymentIntent.checkout_deadline == order.payment_deadline,
+        )
+        .order_by(PaymentIntent.attempt_number.desc())
+    )
+    next_attempt = (
+        db.scalar(
+            select(func.max(PaymentIntent.attempt_number)).where(PaymentIntent.order_id == order.id)
+        )
+        or 0
+    )
     if intent:
         if (
             intent.amount_paise != order.total_paise
@@ -1386,6 +1405,7 @@ def create_payment_intent(
             amount_paise=order.total_paise,
             customer_phone_e164=order.shipping_phone_e164 or "",
             expires_at=order.payment_deadline.isoformat(),
+            attempt_number=next_attempt + 1,
         )
     except PaymentProviderOrderNotActive:
         db.rollback()
@@ -1396,6 +1416,9 @@ def create_payment_intent(
     session_id = created["payment_session_id"]
     intent = PaymentIntent(
         order_id=order.id,
+        buyer_id=order.buyer_id,
+        attempt_number=next_attempt + 1,
+        checkout_deadline=order.payment_deadline,
         provider="cashfree",
         provider_order_id=created["provider_order_id"],
         amount_paise=order.total_paise,
@@ -1409,7 +1432,13 @@ def create_payment_intent(
         # Another request may have completed the same provider idempotent create. Its
         # persisted session is the one that must be returned to this buyer.
         db.rollback()
-        existing = db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order.id))
+        existing = db.scalar(
+            select(PaymentIntent).where(
+                PaymentIntent.order_id == order.id,
+                PaymentIntent.buyer_id == order.buyer_id,
+                PaymentIntent.checkout_deadline == order.payment_deadline,
+            )
+        )
         if not existing or existing.provider_order_id != created["provider_order_id"]:
             raise HTTPException(503, "Checkout could not be safely resumed") from None
         intent = existing
@@ -1436,6 +1465,12 @@ def mark_shipped(
         raise HTTPException(404, "Order not found")
     if order.seller_id != user.id:
         raise HTTPException(403, "Only the seller can update shipment")
+    if db.scalar(
+        select(PaymentDispute.provider_dispute_id).where(
+            PaymentDispute.order_id == order.id, PaymentDispute.status == "open"
+        )
+    ):
+        raise HTTPException(409, "An open payment dispute blocks shipment")
     if order.status != OrderStatus.PAID:
         raise HTTPException(409, "A paid order is required before shipping")
     order.status = OrderStatus.SHIPPED
@@ -1459,6 +1494,12 @@ def confirm_delivery(
         raise HTTPException(404, "Order not found")
     if order.buyer_id != user.id:
         raise HTTPException(403, "Only the buyer can confirm delivery")
+    if db.scalar(
+        select(PaymentDispute.provider_dispute_id).where(
+            PaymentDispute.order_id == order.id, PaymentDispute.status == "open"
+        )
+    ):
+        raise HTTPException(409, "An open payment dispute blocks delivery confirmation")
     if order.status != OrderStatus.SHIPPED:
         raise HTTPException(409, "Only shipped orders can be marked delivered")
     order.status = OrderStatus.DELIVERED
@@ -1476,6 +1517,7 @@ async def cashfree_payment_webhook(
     request: Request,
     x_webhook_signature: Annotated[str | None, Header()] = None,
     x_webhook_timestamp: Annotated[str | None, Header()] = None,
+    x_idempotency_key: Annotated[str | None, Header()] = None,
     db: Session = Depends(get_db),
 ):
     if not settings.cashfree_client_secret:
@@ -1505,115 +1547,225 @@ async def cashfree_payment_webhook(
         raise HTTPException(401, "Invalid provider signature")
     try:
         payload = json.loads(raw)
-        event_type = payload["type"]
-        data = payload["data"]
-        provider_order_id = data["order"]["order_id"]
-        payment = data["payment"]
-        provider_payment_id = str(payment["cf_payment_id"])
-        payment_status = payment["payment_status"]
-        if (
-            not isinstance(provider_order_id, str)
-            or not isinstance(event_type, str)
-            or not isinstance(provider_payment_id, str)
-            or not isinstance(payment_status, str)
-            or not provider_payment_id.isascii()
-            or not provider_payment_id.isdigit()
-        ):
-            raise ValueError
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        if not isinstance(payload, dict) or not isinstance(payload.get("type"), str):
+            raise TypeError
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise TypeError
+    except (TypeError, ValueError, json.JSONDecodeError):
         raise HTTPException(422, "Malformed payment event") from None
-
-    event_statuses = {
-        "PAYMENT_SUCCESS_WEBHOOK": "SUCCESS",
-        "PAYMENT_FAILED_WEBHOOK": "FAILED",
-        "PAYMENT_USER_DROPPED_WEBHOOK": "USER_DROPPED",
-    }
-    if event_type not in event_statuses or payment_status != event_statuses[event_type]:
-        return {"received": True, "ignored": True}
-    # Cashfree can send a later terminal state for an attempt previously reported as
-    # user-dropped or failed; dedupe by attempt and state so success is not lost.
-    event_id = f"cashfree:{provider_payment_id}:{payment_status.lower()}"
+    digest = hashlib.sha256(raw).hexdigest()
+    # Current Cashfree sends a stable idempotency header. Older event versions use a
+    # deterministic object/status key and remain protected by the body hash anomaly check.
+    event_id = (
+        ("cashfree:" + x_idempotency_key)
+        if x_idempotency_key
+        else (
+            "cashfree:"
+            + hashlib.sha256(
+                json.dumps(
+                    [payload.get("type"), data], sort_keys=True, separators=(",", ":")
+                ).encode()
+            ).hexdigest()
+        )
+    )
+    if len(event_id) > 120:
+        raise HTTPException(422, "Invalid provider event identity")
     try:
-        intent_ref = db.scalar(
-            select(PaymentIntent).where(PaymentIntent.provider_order_id == provider_order_id)
-        )
-        if not intent_ref:
-            return {"received": True, "ignored": True}
-        # Keep lock order consistent with checkout creation (order, then intent) to avoid
-        # a webhook/retry deadlock. Recheck event id after the order lock for concurrent retries.
-        order = db.scalar(select(Order).where(Order.id == intent_ref.order_id).with_for_update())
-        if not order:
-            return {"received": True, "ignored": True}
-        intent = db.scalar(
-            select(PaymentIntent).where(PaymentIntent.id == intent_ref.id).with_for_update()
-        )
-        if not intent:
-            return {"received": True, "ignored": True}
-        if db.get(PaymentEvent, event_id):
-            return {"received": True, "duplicate": True}
-        db.add(
-            PaymentEvent(
-                provider_event_id=event_id,
-                order_id=order.id,
-                event_type=event_type,
-            )
-        )
-        if payment_status == "SUCCESS":
-            try:
-                amount = Decimal(str(payment["payment_amount"])) * 100
-                order_amount = Decimal(str(data["order"]["order_amount"])) * 100
-                currency = payment["payment_currency"]
-                order_currency = data["order"]["order_currency"]
-            except (KeyError, InvalidOperation, TypeError, ValueError):
-                db.rollback()
-                raise HTTPException(422, "Malformed payment amount") from None
-            if (
-                not amount.is_finite()
-                or not order_amount.is_finite()
-                or amount != intent.amount_paise
-                or order_amount != order.total_paise
-                or currency != "INR"
-                or order_currency != "INR"
-                or intent.currency != "INR"
-            ):
-                intent.status = "manual_review"
-            elif order.status == OrderStatus.PAID:
-                # A distinct successful payment ID after this order is already paid could
-                # represent a double capture. Record it for reconciliation instead of hiding it.
-                intent.status = "manual_review"
-            elif (
-                order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc()
-            ):
-                # A valid late capture needs reconciliation/refund handling. Never silently
-                # attach it to an expired/reassigned order.
-                intent.status = "late_success"
-            elif not all(
-                (
-                    order.shipping_name,
-                    order.shipping_phone_e164,
-                    order.shipping_address,
-                    order.shipping_pincode,
-                )
-            ):
-                intent.status = "manual_review"
-            else:
-                intent.status = "paid"
-                order.status = OrderStatus.PAID
-                db.add(
-                    OutboxEvent(
-                        topic="order.paid",
-                        aggregate_id=order.id,
-                        payload={"order_id": str(order.id)},
-                    )
-                )
-        else:
-            if order.status == OrderStatus.AWAITING_PAYMENT:
-                intent.status = "failed" if payment_status == "FAILED" else "user_dropped"
-        db.commit()
-        return {"received": True, "duplicate": False}
+        return process_cashfree_event(db, payload=payload, event_id=event_id, payload_hash=digest)
     except Exception:
         db.rollback()
         raise
+
+
+@app.get("/v1/moderation/payment-reconciliation", tags=["moderation"])
+def payment_reconciliation_queue(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    require_moderator(user)
+    anomalies = db.scalars(
+        select(PaymentEventAnomaly)
+        .where(PaymentEventAnomaly.status == "open")
+        .order_by(PaymentEventAnomaly.created_at)
+    ).all()
+    intents = db.scalars(
+        select(PaymentIntent).where(PaymentIntent.status.in_(["late_success", "manual_review"]))
+    ).all()
+    refunds = db.scalars(
+        select(PaymentRefund).where(
+            PaymentRefund.status.in_(
+                ["requested", "pending", "pending_approval", "on_hold", "rejected", "manual_review"]
+            )
+        )
+    ).all()
+    disputes = db.scalars(select(PaymentDispute).where(PaymentDispute.status == "open")).all()
+    return {
+        "anomalies": [
+            {
+                "id": str(x.id),
+                "event_id": x.provider_event_id,
+                "order_id": str(x.order_id) if x.order_id else None,
+                "reason": x.reason_code,
+                "expected_amount_paise": x.expected_amount_paise,
+                "observed_amount_paise": x.observed_amount_paise,
+                "currency": x.observed_currency,
+                "created_at": x.created_at,
+            }
+            for x in anomalies
+        ],
+        "intents": [
+            {
+                "id": str(x.id),
+                "order_id": str(x.order_id),
+                "attempt": x.attempt_number,
+                "status": x.status,
+                "amount_paise": x.amount_paise,
+                "created_at": x.created_at,
+            }
+            for x in intents
+        ],
+        "refunds": [
+            {
+                "id": str(x.id),
+                "order_id": str(x.order_id),
+                "amount_paise": x.amount_paise,
+                "status": x.status,
+                "reason": x.reason_code,
+                "created_at": x.created_at,
+            }
+            for x in refunds
+        ],
+        "disputes": [
+            {
+                "id": x.provider_dispute_id,
+                "order_id": str(x.order_id),
+                "amount_paise": x.amount_paise,
+                "status": x.status,
+                "reason": x.reason_code,
+                "respond_by": x.respond_by,
+            }
+            for x in disputes
+        ],
+    }
+
+
+@app.post(
+    "/v1/moderation/payment-reconciliation/anomalies/{anomaly_id}/resolve", tags=["moderation"]
+)
+def resolve_payment_anomaly(
+    anomaly_id: uuid.UUID,
+    payload: PaymentAnomalyResolutionInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    anomaly = db.scalar(
+        select(PaymentEventAnomaly).where(PaymentEventAnomaly.id == anomaly_id).with_for_update()
+    )
+    if not anomaly:
+        raise HTTPException(404, "Payment anomaly not found")
+    if anomaly.status == "resolved":
+        return {"id": str(anomaly.id), "status": anomaly.status}
+    anomaly.status = "resolved"
+    anomaly.resolution_code = payload.resolution_code
+    anomaly.reviewer_id = user.id
+    anomaly.resolved_at = now_utc()
+    db.commit()
+    return {"id": str(anomaly.id), "status": anomaly.status}
+
+
+@app.post("/v1/moderation/orders/{order_id}/refund", tags=["moderation"])
+def request_order_refund(
+    order_id: uuid.UUID,
+    payload: PaymentRefundInput,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    if not idempotency_key or not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", idempotency_key):
+        raise HTTPException(400, "A valid Idempotency-Key is required")
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    intent = db.scalar(
+        select(PaymentIntent)
+        .where(PaymentIntent.id == payload.payment_intent_id, PaymentIntent.order_id == order.id)
+        .with_for_update()
+    )
+    if not intent or intent.status not in {"paid", "late_success"}:
+        raise HTTPException(409, "No reconciled payment is eligible for refund")
+    digest = hashlib.sha256(
+        f"{intent.id}:{payload.amount_paise}:{payload.reason_code}".encode()
+    ).hexdigest()
+    existing = db.scalar(
+        select(PaymentRefund)
+        .where(
+            PaymentRefund.requester_id == user.id, PaymentRefund.idempotency_key == idempotency_key
+        )
+        .with_for_update()
+    )
+    if existing:
+        if existing.request_hash != digest:
+            raise HTTPException(409, "Idempotency-Key was used with a different refund request")
+        refund = existing
+    else:
+        successful = (
+            db.scalar(
+                select(func.coalesce(func.sum(PaymentRefund.amount_paise), 0)).where(
+                    PaymentRefund.payment_intent_id == intent.id,
+                    PaymentRefund.status == "succeeded",
+                )
+            )
+            or 0
+        )
+        reserved = (
+            db.scalar(
+                select(func.coalesce(func.sum(PaymentRefund.amount_paise), 0)).where(
+                    PaymentRefund.payment_intent_id == intent.id,
+                    PaymentRefund.status.in_(
+                        ["requested", "pending", "pending_approval", "on_hold"]
+                    ),
+                )
+            )
+            or 0
+        )
+        if payload.amount_paise > intent.amount_paise - successful - reserved:
+            raise HTTPException(409, "Refund exceeds the remaining captured amount")
+        provider_refund_id = "cr" + uuid.uuid4().hex
+        refund = PaymentRefund(
+            order_id=order.id,
+            payment_intent_id=intent.id,
+            provider_refund_id=provider_refund_id,
+            requester_id=user.id,
+            idempotency_key=idempotency_key,
+            request_hash=digest,
+            amount_paise=payload.amount_paise,
+            currency="INR",
+            reason_code=payload.reason_code,
+            status="requested",
+        )
+        db.add(refund)
+        db.commit()
+    if refund.status == "requested":
+        try:
+            result = CashfreeProvider().create_refund(
+                provider_order_id=intent.provider_order_id,
+                provider_refund_id=refund.provider_refund_id,
+                amount_paise=refund.amount_paise,
+            )
+        except PaymentProviderError:
+            raise HTTPException(
+                503,
+                "Refund request is awaiting provider confirmation; retry with the same Idempotency-Key",
+            ) from None
+        refund.status = result["status"]
+        refund.provider_refund_reference = result["provider_refund_reference"]
+        db.commit()
+    return {
+        "id": str(refund.id),
+        "order_id": str(order.id),
+        "amount_paise": refund.amount_paise,
+        "status": refund.status,
+    }
 
 
 @app.post("/v1/webhooks/payments", tags=["payments"])

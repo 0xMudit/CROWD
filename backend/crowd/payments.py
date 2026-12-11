@@ -29,13 +29,15 @@ class CashfreeProvider:
     timeout_seconds = 8
 
     @staticmethod
-    def provider_order_id(order_id: uuid.UUID) -> str:
+    def provider_order_id(order_id: uuid.UUID, attempt_number: int = 1) -> str:
         # Cashfree accepts [A-Za-z0-9_-], up to 45 characters.
-        return f"crowd_{order_id.hex}"
+        return f"crowd_{order_id.hex}_{attempt_number}"
 
     @staticmethod
-    def idempotency_key(order_id: uuid.UUID) -> str:
-        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"crowd:cashfree:order:{order_id}"))
+    def idempotency_key(order_id: uuid.UUID, attempt_number: int = 1) -> str:
+        return str(
+            uuid.uuid5(uuid.NAMESPACE_URL, f"crowd:cashfree:order:{order_id}:{attempt_number}")
+        )
 
     def create_order(
         self,
@@ -44,12 +46,13 @@ class CashfreeProvider:
         amount_paise: int,
         customer_phone_e164: str,
         expires_at: str,
+        attempt_number: int = 1,
     ) -> dict:
         if not settings.cashfree_ready:
             raise PaymentProviderError("Payment provider is not configured")
         if amount_paise < 100:
             raise PaymentProviderError("Cashfree checkout requires a minimum order of INR 1")
-        provider_order_id = self.provider_order_id(order_id)
+        provider_order_id = self.provider_order_id(order_id, attempt_number)
         phone = customer_phone_e164.removeprefix("+91")
         if len(phone) != 10 or not phone.isascii() or not phone.isdigit():
             raise PaymentProviderError("Cashfree requires a valid Indian mobile number")
@@ -78,7 +81,7 @@ class CashfreeProvider:
         request = Request(
             f"{settings.cashfree_api_base_url}/orders",
             data=payload,
-            headers=self._headers(self.idempotency_key(order_id)),
+            headers=self._headers(self.idempotency_key(order_id, attempt_number)),
             method="POST",
         )
         try:
@@ -95,6 +98,78 @@ class CashfreeProvider:
         if validated["order_status"] != "ACTIVE":
             raise PaymentProviderOrderNotActive("Cashfree order is no longer active")
         return validated
+
+    def create_refund(
+        self,
+        *,
+        provider_order_id: str,
+        provider_refund_id: str,
+        amount_paise: int,
+    ) -> dict:
+        if not settings.cashfree_ready:
+            raise PaymentProviderError("Payment provider is not configured")
+        if amount_paise < 100:
+            raise PaymentProviderError("Cashfree refunds require a minimum amount of INR 1")
+        if (
+            not provider_refund_id.isascii()
+            or not provider_refund_id.isalnum()
+            or not 3 <= len(provider_refund_id) <= 40
+        ):
+            raise PaymentProviderError("Invalid Cashfree refund identifier")
+        amount = Decimal(amount_paise) / Decimal(100)
+        data = {
+            "refund_id": provider_refund_id,
+            "refund_note": "CROWD order refund",
+            "refund_speed": "STANDARD",
+            "refund_amount": "__CROWD_EXACT_AMOUNT__",
+        }
+        payload = (
+            json.dumps(data, separators=(",", ":"))
+            .replace('"refund_amount":"__CROWD_EXACT_AMOUNT__"', f'"refund_amount":{amount:.2f}')
+            .encode()
+        )
+        idempotency_key = str(
+            uuid.uuid5(uuid.NAMESPACE_URL, f"crowd:cashfree:refund:{provider_refund_id}")
+        )
+        request = Request(
+            f"{settings.cashfree_api_base_url}/orders/{provider_order_id}/refunds",
+            data=payload,
+            headers=self._headers(idempotency_key),
+            method="POST",
+        )
+        try:
+            response = self._send(request)
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            raise PaymentProviderError(
+                "Cashfree refund is awaiting provider confirmation"
+            ) from None
+        try:
+            returned_amount = Decimal(str(response["refund_amount"])) * 100
+            returned_refund_id = response["refund_id"]
+            currency = response["refund_currency"]
+            status = response["refund_status"]
+        except (KeyError, ArithmeticError, ValueError):
+            raise PaymentProviderError("Cashfree returned an incomplete refund") from None
+        if (
+            not returned_amount.is_finite()
+            or returned_amount != amount_paise
+            or returned_refund_id != provider_refund_id
+            or currency != "INR"
+            or status
+            not in {"PENDING", "PENDING_APPROVAL", "ONHOLD", "SUCCESS", "CANCELLED", "REJECTED"}
+        ):
+            raise PaymentProviderError("Cashfree refund did not match the CROWD request")
+        return {
+            "provider_refund_reference": str(response.get("cf_refund_id", "")) or None,
+            "status": {
+                "PENDING": "pending",
+                "PENDING_APPROVAL": "pending_approval",
+                "ONHOLD": "on_hold",
+                "SUCCESS": "succeeded",
+                "CANCELLED": "cancelled",
+                "REJECTED": "rejected",
+            }[status],
+        }
 
     def fetch_order(self, provider_order_id: str) -> dict:
         request = Request(
@@ -135,6 +210,8 @@ class CashfreeProvider:
             if len(content) > 64 * 1024:
                 raise PaymentProviderError("Cashfree response exceeded the allowed size")
         decoded = json.loads(content)
+        if isinstance(decoded, list) and len(decoded) == 1 and isinstance(decoded[0], dict):
+            decoded = decoded[0]
         if not isinstance(decoded, dict):
             raise PaymentProviderError("Cashfree returned an invalid response")
         return decoded
