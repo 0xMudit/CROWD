@@ -6,7 +6,8 @@ import pytest
 from crowd.config import settings
 from crowd.database import SessionLocal, engine
 from crowd.main import app
-from crowd.models import Auction, Bid, User
+from crowd.models import Auction, Bid, User, VerificationChallenge, now_utc
+from crowd.security import hash_password
 from crowd.seed_demo import DEMO_PASSWORD, seed_demo_data
 from crowd.services import bid_increment_paise
 from fastapi.testclient import TestClient
@@ -25,23 +26,44 @@ def clean_database():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
             )
         )
+    settings.allow_dev_verification_codes = True
     yield
 
 
 def register(client, email, name="Crowd Member"):
+    phone_e164 = f"+916{uuid.uuid4().int % 1_000_000_000:09d}"
     response = client.post(
         "/v1/auth/register",
-        json={"email": email, "password": "crowd-test-password-123", "display_name": name},
+        json={
+            "email": email,
+            "phone_e164": phone_e164,
+            "password": "crowd-test-password-123",
+            "display_name": name,
+        },
     )
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
+    verification = response.json()
+    for channel in ("email", "phone"):
+        confirmed = client.post(
+            "/v1/auth/verification/confirm",
+            json={
+                "verification_session": verification["verification_session"],
+                "channel": channel,
+                "code": verification["dev_codes"][channel],
+            },
+        )
+        assert confirmed.status_code == 200, confirmed.text
     token = client.post(
         "/v1/auth/token", json={"email": email, "password": "crowd-test-password-123"}
     )
     assert token.status_code == 200, token.text
-    return response.json(), {"Authorization": f"Bearer {token.json()['access_token']}"}
+    headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+    user = client.get("/v1/me", headers=headers)
+    assert user.status_code == 200, user.text
+    return user.json(), headers
 
 
 def create_auction(client, headers, end_delta=timedelta(hours=2), reserve=None):
@@ -100,6 +122,194 @@ def test_demo_seed_is_repeatable_and_production_guarded(client, monkeypatch):
         seed_demo_data(db)
 
 
+def test_contact_verification_gates_login_and_consumes_codes_once(client):
+    phone = "+916123456789"
+    registered = client.post(
+        "/v1/auth/register",
+        json={
+            "email": "verify-flow@example.com",
+            "phone_e164": phone,
+            "password": "crowd-test-password-123",
+            "display_name": "Verify Flow",
+        },
+    )
+    assert registered.status_code == 202
+    session_id = registered.json()["verification_session"]
+    codes = registered.json()["dev_codes"]
+    assert (
+        client.post(
+            "/v1/auth/token",
+            json={"email": "verify-flow@example.com", "password": "crowd-test-password-123"},
+        ).status_code
+        == 403
+    )
+
+    email = client.post(
+        "/v1/auth/verification/confirm",
+        json={"verification_session": session_id, "channel": "email", "code": codes["email"]},
+    )
+    assert email.status_code == 200
+    assert email.json()["email_verified"] is True
+    assert email.json()["phone_verified"] is False
+    assert "access_token" not in email.json()
+    assert (
+        client.post(
+            "/v1/auth/verification/confirm",
+            json={"verification_session": session_id, "channel": "email", "code": codes["email"]},
+        ).status_code
+        == 400
+    )
+
+    phone_result = client.post(
+        "/v1/auth/verification/confirm",
+        json={"verification_session": session_id, "channel": "phone", "code": codes["phone"]},
+    )
+    assert phone_result.status_code == 200
+    assert phone_result.json()["complete"] is True
+    assert phone_result.json()["access_token"]
+    assert (
+        client.post(
+            "/v1/auth/verification/confirm",
+            json={"verification_session": session_id, "channel": "phone", "code": codes["phone"]},
+        ).status_code
+        == 400
+    )
+
+
+def test_contact_verification_wrong_attempt_expiry_and_resend_limits(client):
+    phone = "+916987654321"
+    registered = client.post(
+        "/v1/auth/register",
+        json={
+            "email": "verify-limits@example.com",
+            "phone_e164": phone,
+            "password": "crowd-test-password-123",
+            "display_name": "Verify Limits",
+        },
+    ).json()
+    session_id = registered["verification_session"]
+    for _ in range(5):
+        wrong = client.post(
+            "/v1/auth/verification/confirm",
+            json={
+                "verification_session": session_id,
+                "channel": "email",
+                "code": "000000" if registered["dev_codes"]["email"] != "000000" else "999999",
+            },
+        )
+        assert wrong.status_code == 400
+    assert (
+        client.post(
+            "/v1/auth/verification/confirm",
+            json={
+                "verification_session": session_id,
+                "channel": "email",
+                "code": registered["dev_codes"]["email"],
+            },
+        ).status_code
+        == 400
+    )
+
+    with SessionLocal.begin() as db:
+        challenge = db.query(VerificationChallenge).filter_by(channel="phone").one()
+        challenge.expires_at = now_utc() - timedelta(seconds=1)
+    expired = client.post(
+        "/v1/auth/verification/confirm",
+        json={
+            "verification_session": session_id,
+            "channel": "phone",
+            "code": registered["dev_codes"]["phone"],
+        },
+    )
+    assert expired.status_code == 400
+
+    resend = client.post(
+        "/v1/auth/verification/resend",
+        json={"email": "verify-limits@example.com", "phone_e164": phone},
+    )
+    unknown = client.post(
+        "/v1/auth/verification/resend",
+        json={"email": "unknown@example.com", "phone_e164": "+916111111111"},
+    )
+    assert resend.status_code == unknown.status_code == 202
+    assert resend.json()["message"] == unknown.json()["message"]
+    assert resend.json()["dev_codes"] is None
+
+
+def test_duplicate_registration_and_provider_outage_are_non_enumerating(client, monkeypatch):
+    from crowd.verification import VerificationProviderError
+
+    def provider_down(*_args, **_kwargs):
+        raise VerificationProviderError("provider unavailable")
+
+    monkeypatch.setattr("crowd.main.deliver_code", provider_down)
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "verification_provider", "aws")
+    monkeypatch.setattr(settings, "verification_code_secret", "p" * 48)
+    payload = {
+        "email": "provider-outage@example.com",
+        "phone_e164": "+916555555555",
+        "password": "crowd-test-password-123",
+        "display_name": "Provider Outage",
+    }
+    first = client.post("/v1/auth/register", json=payload)
+    duplicate = client.post("/v1/auth/register", json=payload)
+    assert first.status_code == duplicate.status_code == 202
+    assert first.json()["message"] == duplicate.json()["message"]
+    assert first.json()["dev_codes"] is duplicate.json()["dev_codes"] is None
+    assert client.get("/health/ready").status_code == 503
+
+
+def test_legacy_account_adds_mobile_only_after_email_verification(client):
+    with SessionLocal.begin() as db:
+        db.add(
+            User(
+                email="legacy-account@example.com",
+                password_hash=hash_password("crowd-test-password-123"),
+                display_name="Legacy Account",
+            )
+        )
+    phone = "+916333333333"
+    email_challenge = client.post(
+        "/v1/auth/verification/resend",
+        json={"email": "legacy-account@example.com", "phone_e164": phone},
+    ).json()
+    with SessionLocal() as db:
+        legacy = db.query(User).filter_by(email="legacy-account@example.com").one()
+        assert legacy.phone_e164 is None
+    assert set(email_challenge["dev_codes"]) == {"email"}
+
+    email_verified = client.post(
+        "/v1/auth/verification/confirm",
+        json={
+            "verification_session": email_challenge["verification_session"],
+            "channel": "email",
+            "code": email_challenge["dev_codes"]["email"],
+        },
+    )
+    assert email_verified.status_code == 200
+    assert email_verified.json()["complete"] is False
+
+    phone_challenge = client.post(
+        "/v1/auth/verification/resend",
+        json={"email": "legacy-account@example.com", "phone_e164": phone},
+    ).json()
+    with SessionLocal() as db:
+        legacy = db.query(User).filter_by(email="legacy-account@example.com").one()
+        assert legacy.phone_e164 == phone
+    assert set(phone_challenge["dev_codes"]) == {"phone"}
+    complete = client.post(
+        "/v1/auth/verification/confirm",
+        json={
+            "verification_session": phone_challenge["verification_session"],
+            "channel": "phone",
+            "code": phone_challenge["dev_codes"]["phone"],
+        },
+    )
+    assert complete.status_code == 200
+    assert complete.json()["complete"] is True
+
+
 def test_auction_detail_exposes_seller_and_reserve_status_without_reserve_price(client):
     seller, seller_headers = register(client, "details-seller@example.com", "Details Seller")
     _, buyer_headers = register(client, "details-buyer@example.com", "Details Buyer")
@@ -135,7 +345,12 @@ def test_watchlist_is_idempotent_and_activity_keeps_cancelled_auction_state(clie
     assert activity["current_bid_paise"] == 2_500_000
     assert activity["auction_status"] == "active"
 
-    assert client.post(f"/v1/auctions/{cancelled_auction_id}/cancel", headers=seller_headers).status_code == 200
+    assert (
+        client.post(
+            f"/v1/auctions/{cancelled_auction_id}/cancel", headers=seller_headers
+        ).status_code
+        == 200
+    )
     cancelled = client.get("/v1/me/watchlist", headers=buyer_headers).json()["items"][0]
     assert cancelled["status"] == "cancelled"
     assert client.delete(watch_url, headers=buyer_headers).json()["watching"] is False
@@ -148,27 +363,49 @@ def test_seller_can_correct_full_draft_and_publish_only_after_server_validation(
     client.post("/v1/seller/verification/demo", headers=seller_headers, json={"pan": "AAAAA0000A"})
     now = datetime.now(UTC)
     payload = {
-        "title": "Draft camera for sale", "description": "A clean camera draft with detailed notes.",
-        "category": "collectibles", "condition": "good", "image_urls": ["https://example.com/one.jpg"],
-        "city": "Delhi", "pincode": "110001", "starting_price_paise": 100000,
-        "start_at": (now + timedelta(hours=2)).isoformat(), "end_at": (now + timedelta(hours=4)).isoformat(),
+        "title": "Draft camera for sale",
+        "description": "A clean camera draft with detailed notes.",
+        "category": "collectibles",
+        "condition": "good",
+        "image_urls": ["https://example.com/one.jpg"],
+        "city": "Delhi",
+        "pincode": "110001",
+        "starting_price_paise": 100000,
+        "start_at": (now + timedelta(hours=2)).isoformat(),
+        "end_at": (now + timedelta(hours=4)).isoformat(),
     }
     created = client.post("/v1/auctions", headers=seller_headers, json=payload)
     assert created.status_code == 201, created.text
     auction_id = created.json()["id"]
     edited = client.patch(
-        f"/v1/auctions/{auction_id}", headers=seller_headers,
-        json={"image_urls": ["https://example.com/two.jpg"], "city": "Mumbai", "pincode": "400001", "reserve_price_paise": 200000},
+        f"/v1/auctions/{auction_id}",
+        headers=seller_headers,
+        json={
+            "image_urls": ["https://example.com/two.jpg"],
+            "city": "Mumbai",
+            "pincode": "400001",
+            "reserve_price_paise": 200000,
+        },
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["image_urls"] == ["https://example.com/two.jpg"]
     assert edited.json()["city"] == "Mumbai"
 
-    bad_image = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"image_urls": ["http://example.com/unsafe.jpg"]})
+    bad_image = client.patch(
+        f"/v1/auctions/{auction_id}",
+        headers=seller_headers,
+        json={"image_urls": ["http://example.com/unsafe.jpg"]},
+    )
     assert bad_image.status_code == 422
-    bad_reserve = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"reserve_price_paise": 50000})
+    bad_reserve = client.patch(
+        f"/v1/auctions/{auction_id}", headers=seller_headers, json={"reserve_price_paise": 50000}
+    )
     assert bad_reserve.status_code == 422
-    short_duration = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"end_at": (now + timedelta(hours=2, minutes=30)).isoformat()})
+    short_duration = client.patch(
+        f"/v1/auctions/{auction_id}",
+        headers=seller_headers,
+        json={"end_at": (now + timedelta(hours=2, minutes=30)).isoformat()},
+    )
     assert short_duration.status_code == 422
     published = client.post(f"/v1/auctions/{auction_id}/publish", headers=seller_headers)
     assert published.status_code == 200, published.text
@@ -182,12 +419,19 @@ def test_seller_auction_list_is_scoped_to_owner_and_preserves_draft_fields(clien
     other_active_id = create_auction(client, other_headers)
     now = datetime.now(UTC)
     draft = client.post(
-        "/v1/auctions", headers=seller_headers,
+        "/v1/auctions",
+        headers=seller_headers,
         json={
-            "title": "Private draft from seller", "description": "Seller details stay available on the draft.",
-            "category": "art", "condition": "good", "image_urls": ["https://example.com/art.jpg"],
-            "city": "Jaipur", "pincode": "302001", "starting_price_paise": 100000,
-            "reserve_price_paise": 150000, "start_at": (now + timedelta(hours=2)).isoformat(),
+            "title": "Private draft from seller",
+            "description": "Seller details stay available on the draft.",
+            "category": "art",
+            "condition": "good",
+            "image_urls": ["https://example.com/art.jpg"],
+            "city": "Jaipur",
+            "pincode": "302001",
+            "starting_price_paise": 100000,
+            "reserve_price_paise": 150000,
+            "start_at": (now + timedelta(hours=2)).isoformat(),
             "end_at": (now + timedelta(hours=5)).isoformat(),
         },
     )
@@ -206,19 +450,22 @@ def test_seller_auction_list_is_scoped_to_owner_and_preserves_draft_fields(clien
     assert {item["id"] for item in forbidden_scope.json()["items"]} == {other_active_id}
 
 
-def test_auth_normalizes_email_and_rejects_duplicate_account(client):
+def test_auth_normalizes_email_and_hides_duplicate_account(client):
     user, _ = register(client, "BIDDER@example.com")
     assert user["email"] == "bidder@example.com"
+    with SessionLocal() as db:
+        phone = db.query(User).filter_by(email="bidder@example.com").one().phone_e164
     duplicate = client.post(
         "/v1/auth/register",
         json={
             "email": "bidder@example.com",
+            "phone_e164": phone,
             "password": "crowd-test-password-123",
             "display_name": "Second",
         },
     )
-    assert duplicate.status_code == 409
-    assert duplicate.json()["error"]["message"] == "Email or phone number is unavailable"
+    assert duplicate.status_code == 202
+    assert "after 60 seconds" in duplicate.json()["message"]
 
 
 def test_indian_phone_and_pincode_are_validated(client):

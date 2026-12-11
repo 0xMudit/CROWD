@@ -61,4 +61,6 @@ def current_user(
         ) from None
     if not user or not user.is_active:
         raise HTTPException(401, "Account is unavailable", headers={"WWW-Authenticate": "Bearer"})
+    if not user.email_verified_at or not user.phone_verified_at:
+        raise HTTPException(403, "Verify your email and Indian mobile number before continuing")
     return user

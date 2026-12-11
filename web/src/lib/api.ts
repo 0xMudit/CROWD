@@ -41,9 +41,26 @@ export interface RegisterInput {
   email: string;
   password: string;
   display_name: string;
-  phone_e164?: string;
+  phone_e164: string;
   city?: string;
   pincode?: string;
+}
+
+export interface VerificationStart {
+  message: string;
+  retry_after_seconds: number;
+  verification_session: string;
+  dev_codes?: { email?: string; phone?: string } | null;
+}
+
+export interface VerificationResult {
+  email_verified: boolean;
+  phone_verified: boolean;
+  complete: boolean;
+  access_token?: string;
+  token_type?: 'bearer';
+  expires_in?: number;
+  user_id?: string;
 }
 
 export interface LoginInput {
@@ -195,10 +212,18 @@ async function request<T>(
 export const api = {
   health: () => request<{ status: string; database?: string }>("/health/ready", { authenticated: false }),
   register: (input: RegisterInput) =>
-    request<{ id: string; email: string; display_name: string; is_seller_verified: boolean }>(
+    request<VerificationStart>(
       "/v1/auth/register",
       { method: "POST", body: JSON.stringify(input), authenticated: false },
     ),
+  resendVerification: (email: string, phone_e164: string) =>
+    request<VerificationStart>("/v1/auth/verification/resend", {
+      method: "POST", body: JSON.stringify({ email, phone_e164 }), authenticated: false,
+    }),
+  confirmVerification: (verification_session: string, channel: 'email' | 'phone', code: string) =>
+    request<VerificationResult>("/v1/auth/verification/confirm", {
+      method: "POST", body: JSON.stringify({ verification_session, channel, code }), authenticated: false,
+    }),
   verifySellerDemo: (pan: string) => request<{ is_seller_verified: boolean; notice: string }>('/v1/seller/verification/demo', { method: 'POST', body: JSON.stringify({ pan }) }),
   createAuction: (input: AuctionDraftInput) => request<Auction>('/v1/auctions', { method: 'POST', body: JSON.stringify(input) }),
   updateAuction: (id: string, input: AuctionDraftInput) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),

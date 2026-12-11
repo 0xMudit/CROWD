@@ -6,13 +6,19 @@ CROWD is a portfolio project for a trusted, India-first auction marketplace. Thi
 
 Requirements: Python 3.12+, Docker Desktop, Git.
 
-1. Copy `.env.example` to `.env` and replace both secrets with random values (at least 32 bytes for `JWT_SECRET`).
+1. Copy `.env.example` to `.env` and replace the JWT, payment webhook, and verification secrets with independent random values (at least 32 bytes each).
 2. Start PostgreSQL and the API: `docker compose up --build`.
 3. Open interactive API docs at <http://localhost:8000/docs> and health checks at `/health/live` and `/health/ready`.
 
 For local Python development, create a virtual environment, install `pip install -e '.[dev]'`, start only PostgreSQL with `docker compose up -d postgres`, then run `alembic upgrade head` and `uvicorn crowd.main:app --reload --app-dir backend`.
 
 > The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. The payment intent is a sandbox instruction only. No real payment is captured.
+
+### Account contact verification
+
+New accounts must verify both email and an Indian mobile number before login or any authenticated marketplace action. Codes are single-use, expire after 10 minutes, allow five guesses, and have a one-minute resend cooldown plus per-contact and per-requester rate limits. Registration returns a non-enumerating response; duplicate registration and provider failure use the same response. Delivery runs after the response, and a provider failure is logged by channel only; the user can safely request another code after 60 seconds. Challenge records keep only keyed code/contact/requester digests and are purged 24 hours after creation. In local development, the web signup flow shows the code only when `ALLOW_DEV_VERIFICATION_CODES=true`; production never returns it.
+
+The production delivery adapter uses Amazon SES v2 for email and AWS End User Messaging SMS for Indian SMS. Set `VERIFICATION_PROVIDER=aws`, a high-entropy `VERIFICATION_CODE_SECRET`, the verified SES sender, an approved SMS origination identity, and the India Entity ID and Template ID. Set the SMS region to `ap-south-1` (Mumbai) or `ap-south-2` (Hyderabad). India local routes require DLT-registered sender/template details and the message must match the registered template exactly; see [AWS India sender registration](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india.html), [India route and region requirements](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india-routes.html), and [required Entity ID and Template ID parameters](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india-specify-ids.html). The service readiness endpoint stays unavailable until delivery is configured. AWS account setup and DLT registration are deployment prerequisites.
 
 ### Seed the local marketplace demo
 
@@ -30,7 +36,7 @@ Run it from the repository root after `pip install -e '.[dev]'` and `alembic upg
 | Buyer | `buyer@crowd.example.com` | `CrowdDemo!2026` |
 | Buyer | `buyer2@crowd.example.com` | `CrowdDemo!2026` |
 
-The seller is marked verified only in this local development fixture. Never reuse these credentials in a deployed environment. To reset the local database completely, stop Compose and remove its local volume with `docker compose down -v`, then start PostgreSQL again, run `alembic upgrade head`, and rerun the seed command. **Removing the volume permanently deletes all data in that local CROWD database.**
+All demo contact-verification timestamps and Indian phone numbers are fixture values; they do not establish real contact ownership. The seller is marked verified only in this local development fixture. Never reuse these credentials in a deployed environment. To reset the local database completely, stop Compose and remove its local volume with `docker compose down -v`, then start PostgreSQL again, run `alembic upgrade head`, and rerun the seed command. **Removing the volume permanently deletes all data in that local CROWD database.**
 
 ## Architecture
 
@@ -46,7 +52,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 
 ## Implemented flows
 
-1. Register and receive a bearer token from `/v1/auth/token`.
+1. Register with an email and Indian mobile number, verify both contact codes, and then receive a bearer token from `/v1/auth/token` (or the final verification response).
 2. In development only, use `/v1/seller/verification/demo` with a syntactically valid sample PAN to unlock seller listing.
 3. Create a draft listing, then publish it. Draft-only edits and cancellation are enforced.
 4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.

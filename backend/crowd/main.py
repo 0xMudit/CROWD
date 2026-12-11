@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -27,6 +27,7 @@ from crowd.models import (
     OutboxEvent,
     PaymentEvent,
     User,
+    VerificationChallenge,
     Watchlist,
     now_utc,
 )
@@ -39,13 +40,24 @@ from crowd.schemas import (
     RegisterInput,
     ShippingInput,
     TokenOutput,
+    VerificationInput,
+    VerificationResendInput,
     WebhookInput,
 )
 from crowd.security import create_access_token, current_user, hash_password, verify_password
 from crowd.services import close_due_auctions, expire_unpaid_orders, next_bid_paise, place_bid
+from crowd.verification import (
+    ChallengeRateLimited,
+    VerificationProviderError,
+    deliver_code,
+    issue_challenge,
+    purge_retained_challenges,
+    verify_challenge,
+)
 
 
 async def auction_worker():
+    last_challenge_cleanup = datetime.now().astimezone()
     while True:
         try:
 
@@ -56,6 +68,14 @@ async def auction_worker():
                     return closed, expired
 
             await asyncio.to_thread(tick)
+            if (datetime.now().astimezone() - last_challenge_cleanup).total_seconds() >= 3600:
+
+                def prune_challenges():
+                    with SessionLocal() as db:
+                        return purge_retained_challenges(db)
+
+                await asyncio.to_thread(prune_challenges)
+                last_challenge_cleanup = datetime.now().astimezone()
         except Exception:
             logger.exception("Auction worker tick failed; it will retry on the next interval")
         await asyncio.sleep(5)
@@ -71,6 +91,18 @@ async def lifespan(app: FastAPI):
 
 
 logger = logging.getLogger(__name__)
+VERIFICATION_RESPONSE_MESSAGE = (
+    "If the account can be verified, instructions may arrive shortly. "
+    "You can safely request another code after 60 seconds."
+)
+
+
+def deliver_contact_code_safely(channel: str, destination: str, code: str) -> None:
+    try:
+        deliver_code(channel, destination, code)
+    except VerificationProviderError:
+        logger.warning("Contact verification provider unavailable (channel=%s)", channel)
+
 
 app = FastAPI(
     title="CROWD Marketplace API",
@@ -106,8 +138,10 @@ def get_user(db: Session, user_id: uuid.UUID) -> User:
 
 def auction_json(a: Auction) -> dict:
     reserve_status = (
-        "no_reserve" if a.reserve_price_paise is None
-        else "met" if a.current_bid_paise is not None and a.current_bid_paise >= a.reserve_price_paise
+        "no_reserve"
+        if a.reserve_price_paise is None
+        else "met"
+        if a.current_bid_paise is not None and a.current_bid_paise >= a.reserve_price_paise
         else "not_met"
     )
     return {
@@ -159,14 +193,83 @@ def liveness():
 @app.get("/health/ready", tags=["operations"])
 def readiness(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
+    if not settings.verification_delivery_ready:
+        raise HTTPException(503, "Contact verification delivery is not configured")
     return {"status": "ready", "database": "ok"}
 
 
-@app.post("/v1/auth/register", status_code=201, tags=["identity"])
-def register(data: RegisterInput, db: Session = Depends(get_db)):
+def start_contact_verification(
+    db: Session,
+    user: User,
+    requester: str,
+    background: BackgroundTasks,
+    flow_id: uuid.UUID | None = None,
+) -> dict:
+    flow_id = flow_id or uuid.uuid4()
+    challenges = []
+    try:
+        for channel in ("email", "phone"):
+            verified = user.email_verified_at if channel == "email" else user.phone_verified_at
+            if verified or (channel == "phone" and not user.phone_e164):
+                continue
+            challenge, code = issue_challenge(db, user, channel, requester, flow_id=flow_id)
+            challenges.append((channel, challenge, code))
+        db.commit()
+    except ChallengeRateLimited:
+        db.rollback()
+        active = db.scalar(
+            select(VerificationChallenge)
+            .where(
+                VerificationChallenge.user_id == user.id,
+                VerificationChallenge.consumed_at.is_(None),
+            )
+            .order_by(VerificationChallenge.created_at.desc())
+            .limit(1)
+        )
+        return {
+            "verification_session": str(active.flow_id if active else uuid.uuid4()),
+            "dev_codes": None,
+        }
+
+    dev_codes = {}
+    for channel, challenge, code in challenges:
+        destination = user.email if channel == "email" else user.phone_e164
+        if (
+            settings.app_env.lower() == "development"
+            and settings.verification_provider == "development"
+        ):
+            if settings.allow_dev_verification_codes:
+                dev_codes[channel] = code
+        else:
+            background.add_task(deliver_contact_code_safely, channel, destination, code)
+    return {
+        "verification_session": str(flow_id),
+        "dev_codes": dev_codes or None,
+    }
+
+
+@app.post("/v1/auth/register", status_code=202, tags=["identity"])
+def register(
+    data: RegisterInput,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    password_hash = hash_password(data.password)
+    flow_id = uuid.uuid4()
+    existing = db.scalar(
+        select(User).where((User.email == data.email) | (User.phone_e164 == data.phone_e164))
+    )
+    if existing:
+        return {
+            "message": VERIFICATION_RESPONSE_MESSAGE,
+            "retry_after_seconds": 60,
+            "verification_session": str(flow_id),
+            "dev_codes": None,
+        }
     user = User(
         email=data.email,
-        password_hash=hash_password(data.password),
+        password_hash=password_hash,
         display_name=data.display_name.strip(),
         phone_e164=data.phone_e164,
         city=data.city.strip() if data.city else None,
@@ -174,18 +277,82 @@ def register(data: RegisterInput, db: Session = Depends(get_db)):
     )
     db.add(user)
     try:
-        db.commit()
+        db.flush()
+        verification = start_contact_verification(
+            db,
+            user,
+            request.client.host if request.client else "unknown",
+            background,
+            flow_id=flow_id,
+        )
         db.refresh(user)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "Email or phone number is unavailable") from None
+        return {
+            "message": VERIFICATION_RESPONSE_MESSAGE,
+            "retry_after_seconds": 60,
+            "verification_session": str(uuid.uuid4()),
+            "dev_codes": None,
+        }
     return {
-        "id": str(user.id),
-        "email": user.email,
-        "display_name": user.display_name,
-        "is_seller_verified": user.is_seller_verified,
-        "created_at": user.created_at.isoformat(),
+        "message": VERIFICATION_RESPONSE_MESSAGE,
+        "retry_after_seconds": 60,
+        **verification,
     }
+
+
+@app.post("/v1/auth/verification/resend", status_code=202, tags=["identity"])
+def resend_contact_verification(
+    data: VerificationResendInput,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    requester = request.client.host if request.client else "unknown"
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user:
+        if user.phone_e164 is None and user.email_verified_at:
+            user.phone_e164 = data.phone_e164
+            try:
+                db.commit()
+                db.refresh(user)
+            except IntegrityError:
+                db.rollback()
+                user = None
+        elif user.phone_e164 is not None and user.phone_e164 != data.phone_e164:
+            user = None
+    if not user or not user.is_active or (user.email_verified_at and user.phone_verified_at):
+        return {
+            "message": VERIFICATION_RESPONSE_MESSAGE,
+            "retry_after_seconds": 60,
+            "verification_session": str(uuid.uuid4()),
+            "dev_codes": None,
+        }
+    verification = start_contact_verification(db, user, requester, background)
+    return {
+        "message": VERIFICATION_RESPONSE_MESSAGE,
+        "retry_after_seconds": 60,
+        **verification,
+    }
+
+
+@app.post("/v1/auth/verification/confirm", tags=["identity"])
+def confirm_contact_verification(data: VerificationInput, db: Session = Depends(get_db)):
+    user = verify_challenge(db, data.verification_session, data.channel, data.code)
+    if not user:
+        raise HTTPException(400, "Verification code is invalid or expired")
+    complete = bool(user.email_verified_at and user.phone_verified_at)
+    response = {
+        "email_verified": bool(user.email_verified_at),
+        "phone_verified": bool(user.phone_verified_at),
+        "complete": complete,
+    }
+    if complete:
+        response["access_token"] = create_access_token(user)
+        response["token_type"] = "bearer"
+        response["expires_in"] = settings.jwt_access_ttl_minutes * 60
+        response["user_id"] = str(user.id)
+    return response
 
 
 @app.post("/v1/auth/token", response_model=TokenOutput, tags=["identity"])
@@ -196,6 +363,8 @@ def login(data: LoginInput, db: Session = Depends(get_db)):
         raise HTTPException(
             401, "Email or password is incorrect", headers={"WWW-Authenticate": "Bearer"}
         )
+    if not user.email_verified_at or not user.phone_verified_at:
+        raise HTTPException(403, "Verify your email and Indian mobile number before signing in")
     return TokenOutput(
         access_token=create_access_token(user),
         expires_in=settings.jwt_access_ttl_minutes * 60,
@@ -297,8 +466,17 @@ def update_auction(
     candidate = {
         field: getattr(auction, field)
         for field in (
-            "title", "description", "category", "condition", "image_urls", "city", "pincode",
-            "starting_price_paise", "reserve_price_paise", "start_at", "end_at",
+            "title",
+            "description",
+            "category",
+            "condition",
+            "image_urls",
+            "city",
+            "pincode",
+            "starting_price_paise",
+            "reserve_price_paise",
+            "start_at",
+            "end_at",
         )
     }
     candidate.update(changes)
@@ -533,14 +711,17 @@ def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
 @app.get("/v1/me/seller/auctions", tags=["seller"])
 def my_seller_auctions(db: Session = Depends(get_db), user: User = Depends(current_user)):
     auctions = db.scalars(
-        select(Auction).where(Auction.seller_id == user.id).order_by(Auction.created_at.desc(), Auction.id)
+        select(Auction)
+        .where(Auction.seller_id == user.id)
+        .order_by(Auction.created_at.desc(), Auction.id)
     ).all()
     items = []
     for auction in auctions:
         item = auction_json(auction)
-        item["bid_count"] = db.scalar(
-            select(func.count()).select_from(Bid).where(Bid.auction_id == auction.id)
-        ) or 0
+        item["bid_count"] = (
+            db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == auction.id))
+            or 0
+        )
         # Reserve price is private in public auction payloads; sellers need it to resume drafts.
         item["reserve_price_paise"] = auction.reserve_price_paise
         items.append(item)
