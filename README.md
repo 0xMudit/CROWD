@@ -70,6 +70,8 @@ Outbox events are committed with their business transaction, leased in bounded b
 
 Notifications consume the same SQS queue through a separate `python -m crowd.notification_worker` process. The worker persists one deduplicated inbox item per event and recipient, then creates email/push channel deliveries with leases, retry/backoff, opt-out checks at send time, and dead-letter visibility. Notification copy is deliberately generic and excludes order totals, addresses, phone numbers, tracking references, and payment details. Users manage `bidding`, `orders`, `shipping`, and `security` preferences at `/v1/me/notification-preferences`; required payment/security notices cannot be muted. Email delivery requires a verified email and configured SES sender. Push requires an SNS mobile platform application ARN for each platform and a device token registered with the authenticated API. CROWD stores a SHA-256 device token key and SNS endpoint ARN, never the raw token. Start both workers with `docker compose --profile outbox --profile notifications up outbox-publisher notification-worker` after setting the queue URL, SES sender, SNS platform ARNs, and the worker role permissions. `/health/notifications` reports worker freshness and delivery backlog; moderators can inspect redacted exhausted delivery records. SQS should have a configured redrive policy and dead-letter queue for malformed/unprocessable messages.
 
+The public read-only `/v1/auctions/{id}/stream` endpoint uses SSE and only emits auction events after the outbox publisher confirms them. Each initial connection, or a reconnect with an unknown/expired cursor, gets an authoritative redacted snapshot. Browsers resume from `Last-Event-ID`; the endpoint excludes bidder identity and all raw outbox payload fields. The per-process defaults cap streams at 1,000 total and 100 per auction, send heartbeats, and page at most 100 events between writes. Tune `AUCTION_STREAM_MAX_CONNECTIONS`, `AUCTION_STREAM_MAX_PER_AUCTION`, `AUCTION_STREAM_POLL_SECONDS`, and `AUCTION_STREAM_HEARTBEAT_SECONDS` per API replica. Reverse proxies must allow streaming responses without buffering. Clients must re-fetch `GET /v1/auctions/{id}` after reconnect and use normal detail polling when SSE is unavailable; the bid API remains authoritative.
+
 ## Implemented flows
 
 1. Register with an email and Indian mobile number, verify both contact codes, and then receive a bearer token from `/v1/auth/token` (or the final verification response).
@@ -86,6 +88,8 @@ Notifications consume the same SQS queue through a separate `python -m crowd.not
 - `POST /v1/seller/verification/demo` (development only), `POST /v1/seller/verification/session`, `GET /v1/seller/verification`
 - `POST /v1/auctions`, `PATCH /v1/auctions/{id}`, `POST /v1/auctions/{id}/publish`, `POST /v1/auctions/{id}/cancel`
 - `GET /v1/auctions`, `GET /v1/auctions/{id}`, `GET /v1/auctions/{id}/bids`, `GET /v1/categories`
+- `GET /v1/auctions/{id}/stream` (public read-only SSE, supports `Last-Event-ID`)
+- `GET /v1/auctions/{id}/stream` (public read-only SSE, supports `Last-Event-ID`)
 - `POST /v1/auctions/{id}/bids` (`Idempotency-Key` required), `PUT/DELETE /v1/auctions/{id}/watchlist`
 - `GET /v1/me/watchlist`, `/v1/me/bids`, `/v1/me/orders`
 - `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/payment-intent` (Cashfree hosted checkout), `POST /v1/orders/{id}/demo-payment-intent` (development stub)
