@@ -12,7 +12,13 @@ Requirements: Python 3.12+, Docker Desktop, Git.
 
 For local Python development, create a virtual environment, install `pip install -e '.[dev]'`, start only PostgreSQL with `docker compose up -d postgres`, then run `alembic upgrade head` and `uvicorn crowd.main:app --reload --app-dir backend`.
 
-> The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. The payment intent is a sandbox instruction only. No real payment is captured.
+> The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. Never submit real PAN, Aadhaar, documents, or selfies to the development flow. The payment intent is a sandbox instruction only. No real payment is captured.
+
+### Seller identity verification
+
+Seller KYC uses a provider adapter with OKYC as the initial integration target. In local development, the app shows a synthetic-data-only demo unless a complete `sk_test` configuration is provided. Hosted sessions require `SELLER_KYC_PROVIDER=okyc`, `OKYC_SECRET_KEY`, `OKYC_WORKFLOW_ID`, and a high-entropy `OKYC_WEBHOOK_SECRET`; configure the webhook URL `/v1/webhooks/kyc` in the provider dashboard. CROWD stores only the provider session ID, normalized state, bounded reason code, timestamps, and webhook event IDs. It does not persist the hosted session URL, PAN, Aadhaar, documents, selfies, or provider evidence. The hosted URL is returned only to the signed-in seller and must not be logged. Sandbox sessions must use provider sandbox values; the provider documents that real uploaded media can still be processed by real models even with test keys.
+
+Non-development environments require an `sk_live` key and otherwise fail readiness. Before handling real applicants, complete vendor and security review, verify contractual retention/deletion, residency and subprocessors, and obtain legal/privacy review for DPDP obligations. Store credentials in a secret manager. These operational approvals and credentials are not part of the portfolio sandbox implementation.
 
 ### Account contact verification
 
@@ -45,7 +51,7 @@ All demo contact-verification timestamps and Indian phone numbers are fixture va
 - **Money:** integer paise; progressive bid increments are ₹100, ₹500, ₹1,000, and ₹5,000 as price bands rise. Never use floating point.
 - **Auction settlement:** a background worker closes expired auctions and creates at most one order per auction. Near-close bids extend by 2 minutes, at most 3 times. Unpaid winning offers expire and move to the next unclaimed eligible bidder above the reserve.
 - **Reliability:** request idempotency keys for bids; signed, de-duplicated payment webhooks; transactional outbox rows for events; audit trail for sensitive state transitions.
-- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller verification is explicitly a development stub.
+- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; development demo verification is explicitly non-production.
 - **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
 
 The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. The close/payment-expiry worker runs inside the API process for this single-node milestone; production should run it as a separately deployed worker. PostgreSQL row locks are the correctness boundary; an in-memory lock is never used for bids.
@@ -53,7 +59,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 ## Implemented flows
 
 1. Register with an email and Indian mobile number, verify both contact codes, and then receive a bearer token from `/v1/auth/token` (or the final verification response).
-2. In development only, use `/v1/seller/verification/demo` with a syntactically valid sample PAN to unlock seller listing.
+2. Start seller verification at `/v1/seller/verification/session`; the provider redirects the seller through a hosted flow and CROWD unlocks seller listing only after a signed provider callback is reconciled. In development without a provider key, the synthetic-data-only demo route remains available.
 3. Create a draft listing, then publish it. Draft-only edits and cancellation are enforced.
 4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.
 5. The worker settles an ended auction when the reserve is met; the winning bidder gets one order and a 48-hour checkout window.
@@ -62,7 +68,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 ## API map
 
 - `POST /v1/auth/register`, `POST /v1/auth/token`, `GET /v1/me`
-- `POST /v1/seller/verification/demo`
+- `POST /v1/seller/verification/demo` (development only), `POST /v1/seller/verification/session`, `GET /v1/seller/verification`
 - `POST /v1/auctions`, `PATCH /v1/auctions/{id}`, `POST /v1/auctions/{id}/publish`, `POST /v1/auctions/{id}/cancel`
 - `GET /v1/auctions`, `GET /v1/auctions/{id}`, `GET /v1/auctions/{id}/bids`, `GET /v1/categories`
 - `POST /v1/auctions/{id}/bids` (`Idempotency-Key` required), `PUT/DELETE /v1/auctions/{id}/watchlist`
@@ -70,11 +76,12 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 - `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/demo-payment-intent`
 - `POST /v1/orders/{id}/mark-shipped`, `POST /v1/orders/{id}/confirm-delivery`
 - `POST /v1/webhooks/payments` (HMAC-SHA256 over the exact raw body)
+- `POST /v1/webhooks/kyc` (OKYC HMAC-SHA256 over the exact raw body with a five-minute timestamp window)
 - `GET /health/live`, `GET /health/ready`
 
 ## Deliberate production gates
 
-Before a real launch: integrate a compliant payment provider and verify webhook replay behavior; implement OTP/email verification and identity/KYC using a certified provider; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, reconciliation/refunds/tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
+Before a real launch: integrate a compliant payment provider and verify webhook replay behavior; complete KYC vendor due diligence and legal/privacy/security review before enabling live applicant data; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, reconciliation/refunds/tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
 
 ## Contributing
 

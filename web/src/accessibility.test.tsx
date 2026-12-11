@@ -52,7 +52,7 @@ describe('CROWD marketplace accessibility', () => {
 
   it('keeps seller listing fields and review form accessible', async () => {
     stubDialog();
-    render(<SellerListingWizard ownerId="seller-1" categories={['collectibles']} isSellerVerified onClose={vi.fn()} />);
+    render(<SellerListingWizard ownerId="seller-1" categories={['collectibles']} isSellerVerified sellerKycMode="development_demo" onClose={vi.fn()} />);
     await screen.findByLabelText('Listing title');
     await expectAccessible();
   });

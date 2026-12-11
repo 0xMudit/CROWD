@@ -27,6 +27,8 @@ export interface User {
   city: string | null;
   pincode: string | null;
   is_seller_verified: boolean;
+  seller_verification_status: 'not_started' | 'pending' | 'verified' | 'rejected' | 'expired' | 'provider_timeout' | 'manual_review';
+  seller_kyc_mode: 'hosted' | 'development_demo' | 'unavailable';
   created_at: string;
 }
 
@@ -225,6 +227,8 @@ export const api = {
       method: "POST", body: JSON.stringify({ verification_session, channel, code }), authenticated: false,
     }),
   verifySellerDemo: (pan: string) => request<{ is_seller_verified: boolean; notice: string }>('/v1/seller/verification/demo', { method: 'POST', body: JSON.stringify({ pan }) }),
+  startSellerVerification: () => request<{ status: string; session_url?: string; is_seller_verified?: boolean }>('/v1/seller/verification/session', { method: 'POST' }),
+  sellerVerification: () => request<{ status: string; is_seller_verified: boolean; reason_code: string | null }>('/v1/seller/verification'),
   createAuction: (input: AuctionDraftInput) => request<Auction>('/v1/auctions', { method: 'POST', body: JSON.stringify(input) }),
   updateAuction: (id: string, input: AuctionDraftInput) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   publishAuction: (id: string) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}/publish`, { method: 'POST' }),

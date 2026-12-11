@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+import json
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -6,7 +10,15 @@ import pytest
 from crowd.config import settings
 from crowd.database import SessionLocal, engine
 from crowd.main import app
-from crowd.models import Auction, Bid, User, VerificationChallenge, now_utc
+from crowd.models import (
+    Auction,
+    Bid,
+    KycProviderEvent,
+    SellerVerification,
+    User,
+    VerificationChallenge,
+    now_utc,
+)
 from crowd.security import hash_password
 from crowd.seed_demo import DEMO_PASSWORD, seed_demo_data
 from crowd.services import bid_increment_paise
@@ -26,10 +38,13 @@ def clean_database():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE kyc_provider_events, seller_verifications, verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
             )
         )
     settings.allow_dev_verification_codes = True
+    settings.okyc_secret_key = None
+    settings.okyc_workflow_id = None
+    settings.okyc_webhook_secret = None
     yield
 
 
@@ -88,6 +103,188 @@ def create_auction(client, headers, end_delta=timedelta(hours=2), reserve=None):
     published = client.post(f"/v1/auctions/{auction_id}/publish", headers=headers)
     assert published.status_code == 200, published.text
     return auction_id
+
+
+def test_seller_kyc_session_callback_signature_dedupe_and_state(client, monkeypatch):
+    from crowd.seller_kyc import KycSession, OkycProvider
+
+    settings.okyc_secret_key = "sk_test_crowd_test_key"
+    settings.okyc_workflow_id = "workflow_test"
+    settings.okyc_webhook_secret = "w" * 40
+    _user, headers = register(client, "seller-kyc@example.com", "KYC Seller")
+    monkeypatch.setattr(
+        OkycProvider,
+        "create_session",
+        lambda self, user_id, email, phone, retry: KycSession(
+            "ses_seller_1",
+            "created",
+            "https://verify.okyc.stream/s/ses_seller_1#token",
+            "2027-01-02T00:00:00Z",
+        ),
+    )
+    started = client.post("/v1/seller/verification/session", headers=headers)
+    assert started.status_code == 200, started.text
+    assert started.headers["cache-control"] == "no-store"
+    assert started.json()["session_url"].startswith("https://")
+    monkeypatch.setattr(
+        OkycProvider,
+        "resume_session",
+        lambda self, session_id: "https://verify.okyc.stream/resumed#token",
+    )
+    resumed = client.post("/v1/seller/verification/session", headers=headers)
+    assert resumed.status_code == 200
+    assert resumed.json()["session_url"].endswith("#token")
+    with SessionLocal() as db:
+        assert db.query(SellerVerification).one().retry_count == 1
+    assert client.get("/v1/seller/verification", headers=headers).json()["status"] == "pending"
+
+    monkeypatch.setattr(
+        OkycProvider,
+        "get_session",
+        lambda self, session_id: {
+            "id": session_id,
+            "status": "approved",
+            "decision": {"reason_code": "passed"},
+        },
+    )
+    raw = json.dumps(
+        {
+            "id": "evt_seller_1",
+            "type": "session.approved",
+            "data": {"object": {"id": "ses_seller_1"}},
+        }
+    ).encode()
+    timestamp = str(int(time.time()))
+    signature = hmac.new(
+        settings.okyc_webhook_secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256
+    ).hexdigest()
+    denied = client.post(
+        "/v1/webhooks/kyc", content=raw, headers={"OKYC-Signature": f"t={timestamp},v1=bad"}
+    )
+    assert denied.status_code == 401
+    accepted = client.post(
+        "/v1/webhooks/kyc", content=raw, headers={"OKYC-Signature": f"t={timestamp},v1={signature}"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    duplicate = client.post(
+        "/v1/webhooks/kyc", content=raw, headers={"OKYC-Signature": f"t={timestamp},v1={signature}"}
+    )
+    assert duplicate.status_code == 200 and duplicate.json()["duplicate"] is True
+    assert client.get("/v1/me", headers=headers).json()["is_seller_verified"] is True
+    monkeypatch.setattr(
+        OkycProvider,
+        "get_session",
+        lambda self, session_id: {"id": session_id, "status": "declined"},
+    )
+    later_raw = json.dumps(
+        {
+            "id": "evt_seller_late",
+            "type": "session.declined",
+            "data": {"object": {"id": "ses_seller_1"}},
+        }
+    ).encode()
+    later_signature = hmac.new(
+        settings.okyc_webhook_secret.encode(), timestamp.encode() + b"." + later_raw, hashlib.sha256
+    ).hexdigest()
+    later = client.post(
+        "/v1/webhooks/kyc",
+        content=later_raw,
+        headers={"OKYC-Signature": f"t={timestamp},v1={later_signature}"},
+    )
+    assert later.status_code == 200
+    assert client.get("/v1/seller/verification", headers=headers).json()["status"] == "verified"
+    with SessionLocal() as db:
+        assert db.query(KycProviderEvent).count() == 2
+        record = db.query(SellerVerification).one()
+        assert record.status == "verified" and record.reason_code == "passed"
+        assert not hasattr(record, "pan")
+
+
+def test_seller_kyc_provider_timeout_is_retryable_and_state_is_private(client, monkeypatch):
+    from crowd.seller_kyc import KycProviderError, KycSession, OkycProvider
+
+    settings.okyc_secret_key = "sk_test_crowd_test_key"
+    settings.okyc_workflow_id = "workflow_test"
+    settings.okyc_webhook_secret = "w" * 40
+    _, headers = register(client, "seller-timeout@example.com", "Timeout Seller")
+
+    def fail(self, user_id, email, phone, retry):
+        raise KycProviderError("network failed")
+
+    monkeypatch.setattr(OkycProvider, "create_session", fail)
+    response = client.post("/v1/seller/verification/session", headers=headers)
+    assert response.status_code == 503
+    assert (
+        response.json()["error"]["message"]
+        == "Seller verification is temporarily unavailable; retry later"
+    )
+    with SessionLocal() as db:
+        record = db.query(SellerVerification).one()
+        assert record.status == "provider_timeout"
+        assert record.retry_count == 1
+        assert record.provider_session_id is None
+        record.requested_at = now_utc() - timedelta(seconds=61)
+        db.commit()
+    calls = []
+    monkeypatch.setattr(
+        OkycProvider,
+        "create_session",
+        lambda self, user_id, email, phone, retry: (
+            calls.append(retry)
+            or KycSession("ses_retry_1", "created", "https://verify.okyc.stream/retry", None)
+        ),
+    )
+    retried = client.post("/v1/seller/verification/session", headers=headers)
+    assert retried.status_code == 200
+    assert calls == [0]  # A timed-out request reuses its provider idempotency key.
+
+
+@pytest.mark.parametrize(
+    ("provider_status", "expected"),
+    [
+        ("created", "pending"),
+        ("processing", "pending"),
+        ("approved", "verified"),
+        ("declined", "rejected"),
+        ("expired", "expired"),
+        ("cancelled", "expired"),
+        ("review", "manual_review"),
+        ("resubmission_requested", "manual_review"),
+    ],
+)
+def test_provider_kyc_statuses_are_normalized(provider_status, expected):
+    from crowd.seller_kyc import normalized_provider_status
+
+    assert normalized_provider_status({"status": provider_status}) == (expected, None)
+
+
+def test_demo_seller_verification_is_hidden_outside_development(client, monkeypatch):
+    _, headers = register(client, "seller-demo-guard@example.com", "Demo Guard")
+    monkeypatch.setattr(settings, "app_env", "production")
+    response = client.post(
+        "/v1/seller/verification/demo", headers=headers, json={"pan": "ABCDE1234F"}
+    )
+    assert response.status_code == 404
+
+
+def test_expired_seller_session_can_be_retried(client):
+    _, headers = register(client, "seller-expired@example.com", "Expired Seller")
+    with SessionLocal.begin() as db:
+        user = db.query(User).filter_by(email="seller-expired@example.com").one()
+        db.add(
+            SellerVerification(
+                user_id=user.id,
+                provider="okyc",
+                provider_session_id="ses_old_expired",
+                status="pending",
+                retry_count=1,
+                requested_at=now_utc() - timedelta(days=2),
+                expires_at=now_utc() - timedelta(seconds=1),
+            )
+        )
+    status = client.get("/v1/seller/verification", headers=headers)
+    assert status.status_code == 200
+    assert status.json()["status"] == "expired"
 
 
 def test_bid_increments_change_at_documented_price_bands():

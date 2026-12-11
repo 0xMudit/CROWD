@@ -82,7 +82,7 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
 
 function formatMoney(paise: number): string { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100); }
 
-export default function SellerListingWizard({ ownerId, categories, isSellerVerified, existingDraft, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; existingDraft?: Auction | null; onClose: () => void }) {
+export default function SellerListingWizard({ ownerId, categories, isSellerVerified, sellerKycMode, existingDraft, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; sellerKycMode: 'hosted' | 'development_demo' | 'unavailable'; existingDraft?: Auction | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => existingDraft ? { fields: fieldsFromAuction(existingDraft), draftId: existingDraft.id } : readSaved(ownerId, categories[0] ?? 'collectibles'));
@@ -92,6 +92,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
   const [verified, setVerified] = useState(isSellerVerified);
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [verificationUrl, setVerificationUrl] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [notice, setNotice] = useState('');
@@ -111,6 +112,27 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
     setDemoBusy(true); setMessage('');
     try { const result = await api.verifySellerDemo('AAAAA0000A'); setVerified(result.is_seller_verified); setNotice(result.notice); }
     catch (reason) { setMessage(reason instanceof ApiError ? reason.message : 'Demo verification is unavailable.'); }
+    finally { setDemoBusy(false); }
+  }
+
+  async function startHostedVerification() {
+    setDemoBusy(true); setMessage('');
+    try {
+      const result = await api.startSellerVerification();
+      if (result.is_seller_verified) setVerified(true);
+      if (result.session_url) setVerificationUrl(result.session_url);
+      setNotice(result.status === 'verified' ? 'Seller verification is complete.' : 'Continue in the secure provider window. CROWD does not collect identity documents.');
+    } catch (reason) { setMessage(reason instanceof ApiError ? reason.message : 'Seller verification is temporarily unavailable.'); }
+    finally { setDemoBusy(false); }
+  }
+
+  async function refreshHostedVerification() {
+    setDemoBusy(true); setMessage('');
+    try {
+      const result = await api.sellerVerification();
+      setVerified(result.is_seller_verified);
+      setNotice(result.is_seller_verified ? 'Seller verification is complete.' : `Current verification status: ${result.status.replaceAll('_', ' ')}.`);
+    } catch (reason) { setMessage(reason instanceof ApiError ? reason.message : 'Could not refresh verification status.'); }
     finally { setDemoBusy(false); }
   }
 
@@ -149,7 +171,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
     <dialog ref={dialog} className="seller-wizard-dialog" aria-labelledby="seller-wizard-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="seller-wizard-close icon-button" aria-label="Close listing wizard" onClick={() => dialog.current?.close()}>×</button>
       <p className="eyebrow">SELL WITH CROWD</p><h2 id="seller-wizard-title">{stage === 'published' ? 'Your find is live.' : stage === 'preview' ? 'Take one last look.' : 'List something good.'}</h2>
-      {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>For this development sandbox only, run demo verification. No real identity check is performed. Never enter a real PAN here.</p></div><button type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run demo verification'}</button></div>}
+      {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>{sellerKycMode === 'hosted' ? 'Continue to the secure identity provider. CROWD does not store PAN, Aadhaar, or identity documents.' : sellerKycMode === 'development_demo' ? 'Development sandbox only: this verifies no identity. Use synthetic test data only; never upload real identity documents.' : 'Seller verification is not configured yet. Contact the CROWD operator before listing.'}</p>{verificationUrl && <><a href={verificationUrl} target="_blank" rel="noreferrer">Continue secure verification ↗</a><button type="button" disabled={demoBusy} onClick={() => void refreshHostedVerification()}>{demoBusy ? 'Checking…' : 'I completed verification'}</button></>}</div>{sellerKycMode === 'hosted' ? <button type="button" disabled={demoBusy} onClick={() => void startHostedVerification()}>{demoBusy ? 'Starting…' : verificationUrl ? 'Refresh secure link' : 'Start verification'}</button> : sellerKycMode === 'development_demo' ? <button type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run development demo'}</button> : null}</div>}
       {Object.keys(errors).length > 0 && stage === 'form' && <div ref={errorSummary} className="seller-validation-summary" role="alert" tabIndex={-1}><strong>Review {Object.keys(errors).length} field{Object.keys(errors).length === 1 ? '' : 's'} before saving.</strong><ul>{(Object.keys(errors) as (keyof Fields)[]).map((name) => <li key={name}><a href={`#${FIELD_IDS[name]}`} onClick={(event) => { event.preventDefault(); document.getElementById(FIELD_IDS[name])?.focus(); }}>{FIELD_LABELS[name]}: {errors[name]}</a></li>)}</ul></div>}
       {message && <p className="form-message form-error" role="alert">{message}</p>}{notice && <p className="form-message form-success" role="status">{notice}</p>}
       {stage === 'form' && <form className="seller-listing-form" onSubmit={saveDraft} noValidate>
