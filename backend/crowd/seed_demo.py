@@ -42,15 +42,25 @@ def seed_demo_data(db: Session) -> None:
             SELLER_ID,
             "seller@crowd.example.com",
             "Asha's Finds",
+            "+919999990001",
             "Jaipur",
             "302001",
             True,
         ),
-        (BUYER_ID, "buyer@crowd.example.com", "Kabir Mehta", "Delhi", "110001", False),
+        (
+            BUYER_ID,
+            "buyer@crowd.example.com",
+            "Kabir Mehta",
+            "+919999990002",
+            "Delhi",
+            "110001",
+            False,
+        ),
         (
             BUYER_TWO_ID,
             "buyer2@crowd.example.com",
             "Mira Nair",
+            "+919999990003",
             "Mumbai",
             "400001",
             False,
@@ -58,7 +68,7 @@ def seed_demo_data(db: Session) -> None:
     ]
     # Reset only demo credentials, so each fresh seed run remains predictable.
     password_hash = hash_password(DEMO_PASSWORD)
-    for user_id, email, name, city, pincode, is_seller in users:
+    for user_id, email, name, phone, city, pincode, is_seller in users:
         user = db.scalar(select(User).where(User.id == user_id))
         if user is None:
             user = User(id=user_id, email=email)
@@ -66,11 +76,13 @@ def seed_demo_data(db: Session) -> None:
         user.email = email
         user.password_hash = password_hash
         user.display_name = name
-        user.phone_e164 = None
+        user.phone_e164 = phone
         user.city = city
         user.pincode = pincode
         user.is_active = True
         user.is_seller_verified = is_seller
+        user.email_verified_at = user.email_verified_at or now
+        user.phone_verified_at = user.phone_verified_at or now
 
     db.flush()
 

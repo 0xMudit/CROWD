@@ -138,6 +138,9 @@ h1 em, h2 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400;
 .auth-dialog h2 { margin: 19px 0 6px; font-size: 43px; line-height: .95; letter-spacing: -.07em; }
 .dialog-copy { margin: 0; color: #6e7066; font-family: Georgia, serif; font-size: 14px; font-style: italic; }
 .auth-form { display: grid; gap: 15px; margin-top: 28px; }
+.verification-channel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.verification-channel button { min-height: 40px; border: 1px solid #d2d2c7; background: transparent; cursor: pointer; }
+.verification-channel button[aria-pressed="true"] { border-color: var(--ink); background: var(--lime); font-weight: 750; }
 .auth-form label { display: grid; gap: 7px; font-size: 10px; font-weight: 750; }
 .auth-form input { height: 45px; width: 100%; border: 1px solid #cbccc0; border-radius: 0; padding: 0 12px; color: var(--ink); background: white; font-size: 13px; }
 .form-message { margin: -2px 0 0; font-size: 11px; line-height: 1.55; }

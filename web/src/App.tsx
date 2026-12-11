@@ -8,6 +8,7 @@ import './styles.css';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
 type AuthMode = 'login' | 'register';
+type AuthStage = 'credentials' | 'verify';
 
 function Icon({ name, size = 20 }: { name: 'search' | 'arrow' | 'spark' | 'menu' | 'close'; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
@@ -24,6 +25,13 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [stage, setStage] = useState<AuthStage>('credentials');
+  const [verificationSession, setVerificationSession] = useState('');
+  const [devCodes, setDevCodes] = useState<{ email?: string; phone?: string } | null>(null);
+  const [channel, setChannel] = useState<'email' | 'phone'>('email');
+  const [verified, setVerified] = useState({ email: false, phone: false });
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,10 +42,30 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
     event.preventDefault();
     setError(''); setNotice(''); setBusy(true);
     try {
-      if (mode === 'register') {
-        await api.register({ display_name: name, email, password });
-        setMode('login');
-        setNotice('Your account is ready. Sign in to continue.');
+      if (stage === 'verify') {
+        const result = await api.confirmVerification(verificationSession, channel, code);
+        setVerified({ email: result.email_verified, phone: result.phone_verified });
+        setCode('');
+        if (result.complete && result.access_token) {
+          setAccessToken(result.access_token);
+          const user = await api.me();
+          onLogin(user);
+          dialog.current?.close();
+        } else {
+          const nextChannel = result.email_verified ? 'phone' : 'email';
+          setChannel(nextChannel);
+          setCode(devCodes?.[nextChannel] ?? '');
+          setNotice(result.email_verified ? 'Email verified. Now verify your Indian mobile number.' : 'Contact verified. Continue with the other code.');
+        }
+      } else if (mode === 'register') {
+        const result = await api.register({ display_name: name, email, phone_e164: phone, password });
+        setVerificationSession(result.verification_session);
+        setDevCodes(result.dev_codes ?? null);
+        setVerified({ email: false, phone: false });
+        setChannel('email');
+        setCode(result.dev_codes?.email ?? '');
+        setStage('verify');
+        setNotice(result.message);
       } else {
         const token = await api.login({ email, password });
         setAccessToken(token.access_token);
@@ -45,6 +73,27 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
         onLogin(user);
         dialog.current?.close();
       }
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 403 && stage === 'credentials') {
+        setMode('register');
+        setNotice('Add your Indian mobile number to request fresh verification codes.');
+      }
+      setError(reason instanceof ApiError ? reason.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendCodes() {
+    setError(''); setNotice(''); setBusy(true);
+    try {
+      const result = await api.resendVerification(email, phone);
+      setVerificationSession(result.verification_session);
+      const nextChannel = verified.email ? 'phone' : 'email';
+      if (result.dev_codes) setDevCodes(result.dev_codes);
+      setChannel(nextChannel);
+      setCode(result.dev_codes?.[nextChannel] ?? code);
+      setNotice(result.message);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : 'Something went wrong. Try again.');
     } finally {
@@ -56,18 +105,28 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
     <dialog ref={dialog} className="auth-dialog" aria-labelledby="auth-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="dialog-close icon-button" aria-label="Close sign in" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       <p className="eyebrow">YOUR PLACE IN THE CROWD</p>
-      <h2 id="auth-title">{mode === 'login' ? 'Welcome back.' : 'Come on in.'}</h2>
-      <p className="dialog-copy">Good things find their people.</p>
+      <h2 id="auth-title">{stage === 'verify' ? 'Verify your details.' : mode === 'login' ? 'Welcome back.' : 'Come on in.'}</h2>
+      <p className="dialog-copy">{stage === 'verify' ? 'Check your email and Indian mobile for a one-time code.' : 'Good things find their people.'}</p>
       <form onSubmit={submit} className="auth-form">
-        {mode === 'register' && <label>Name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></label>}
-        <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-        <label>Password<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></label>
+        {stage === 'verify' ? <>
+          <div className="verification-channel" role="group" aria-label="Verification method">
+            <button type="button" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setCode(devCodes?.email ?? ''); }}>Email</button>
+            <button type="button" aria-pressed={channel === 'phone'} onClick={() => { setChannel('phone'); setCode(devCodes?.phone ?? ''); }}>Mobile</button>
+          </div>
+          <label>6-digit {channel === 'email' ? 'email' : 'mobile'} code<input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required /></label>
+          <button type="button" className="text-link" disabled={busy} onClick={() => void resendCodes()}>{busy ? 'Sending…' : 'Resend verification codes'}</button>
+        </> : <>
+          {mode === 'register' && <label>Name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></label>}
+          <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          {mode === 'register' && <label>Indian mobile (+91)<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" pattern="\+91[6-9][0-9]{9}" required /></label>}
+          <label>Password<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></label>
+        </>}
         {error && <p className="form-message form-error" role="alert">{error}</p>}
         {notice && <p className="form-message form-success" role="status">{notice}</p>}
-        <button className="button button-dark button-wide" type="submit" disabled={busy}>{busy ? 'One moment…' : mode === 'login' ? 'Sign in' : 'Create account'}<Icon name="arrow" size={17} /></button>
+        <button className="button button-dark button-wide" type="submit" disabled={busy}>{busy ? 'One moment…' : stage === 'verify' ? `Verify ${channel}` : mode === 'login' ? 'Sign in' : 'Create account'}<Icon name="arrow" size={17} /></button>
       </form>
-      <p className="switch-auth">{mode === 'login' ? 'New to CROWD?' : 'Already a member?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p>
-      <p className="auth-footnote">Your sign-in token stays in memory for this tab and clears when it closes.</p>
+      {stage === 'credentials' ? <p className="switch-auth">{mode === 'login' ? 'New to CROWD?' : 'Already a member?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p> : <p className="switch-auth">{verified.email ? 'Email verified.' : 'Email verification pending.'} {verified.phone ? 'Mobile verified.' : 'Mobile verification pending.'} <button onClick={() => { setStage('credentials'); setMode('login'); setError(''); setNotice(''); }}>Back to sign in</button></p>}
+      <p className="auth-footnote">Verification codes expire after 10 minutes. Your sign-in token stays in memory for this tab.</p>
     </dialog>
   );
 }

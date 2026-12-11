@@ -55,7 +55,7 @@ describe('CROWD API client', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: [{ loc: ['body', 'image_urls', 0], msg: 'Image URLs must use HTTPS', type: 'value_error' }] }), { status: 422 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(api.register({ email: 'bad', password: 'password-password', display_name: 'A Buyer' })).rejects.toMatchObject({
+    await expect(api.register({ email: 'bad', password: 'password-password', display_name: 'A Buyer', phone_e164: '+919876543210' })).rejects.toMatchObject({
       message: 'Review the highlighted fields and try again.',
       status: 422,
       details: [{ field: 'image_urls', message: 'Image URLs must use HTTPS', type: 'value_error' }],

@@ -1,5 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Literal
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -16,7 +18,7 @@ class RegisterInput(BaseModel):
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=2, max_length=80)
-    phone_e164: str | None = None
+    phone_e164: str = Field(pattern=r"^\+91[6-9]\d{9}$")
     city: str | None = Field(default=None, max_length=80)
     pincode: str | None = None
 
@@ -37,8 +39,8 @@ class RegisterInput(BaseModel):
 
     @field_validator("phone_e164")
     @classmethod
-    def valid_indian_phone(cls, value: str | None) -> str | None:
-        if value is not None and not re.fullmatch(r"\+91[6-9]\d{9}", value):
+    def valid_indian_phone(cls, value: str) -> str:
+        if not re.fullmatch(r"\+91[6-9]\d{9}", value):
             raise ValueError("Use an Indian mobile number in +91XXXXXXXXXX format")
         return value
 
@@ -53,6 +55,22 @@ class RegisterInput(BaseModel):
 class LoginInput(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class VerificationInput(BaseModel):
+    verification_session: UUID
+    channel: Literal["email", "phone"]
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class VerificationResendInput(BaseModel):
+    email: EmailStr
+    phone_e164: str = Field(pattern=r"^\+91[6-9]\d{9}$")
 
     @field_validator("email")
     @classmethod

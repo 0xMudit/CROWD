@@ -53,7 +53,35 @@ class User(Base):
     pincode: Mapped[str | None] = mapped_column(String(6))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_seller_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VerificationChallenge(Base):
+    __tablename__ = "verification_challenges"
+    __table_args__ = (
+        CheckConstraint("channel IN ('email', 'phone')", name="ck_verification_channel"),
+        CheckConstraint("attempts >= 0 AND attempts <= 5", name="ck_verification_attempts"),
+        Index("ix_verification_flow_channel", "flow_id", "channel"),
+        Index("ix_verification_contact_created", "contact_hash", "created_at"),
+        Index("ix_verification_requester_created", "requester_hash", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    flow_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    channel: Mapped[str] = mapped_column(String(8))
+    contact_hash: Mapped[str] = mapped_column(String(64))
+    requester_hash: Mapped[str] = mapped_column(String(64))
+    code_digest: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Auction(Base):
