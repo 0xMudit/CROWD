@@ -39,5 +39,19 @@ services:
         condition: service_started
     command: ["python", "-m", "crowd.worker"]
     restart: unless-stopped
+  outbox-publisher:
+    profiles: ["outbox"]
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://crowd:crowd_dev_only@postgres:5432/crowd
+      OUTBOX_PUBLISHER_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    command: ["python", "-m", "crowd.outbox_publisher"]
+    restart: unless-stopped
 volumes:
   crowd-postgres:

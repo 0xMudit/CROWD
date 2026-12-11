@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     settlement_worker_enabled: bool | None = None
     settlement_worker_poll_seconds: int = Field(default=5, ge=1, le=3600)
     settlement_worker_batch_size: int = Field(default=100, ge=1, le=500)
+    outbox_sqs_queue_url: str | None = None
+    outbox_publisher_enabled: bool | None = None
+    outbox_publisher_poll_seconds: int = Field(default=5, ge=1, le=3600)
+    outbox_publisher_batch_size: int = Field(default=25, ge=1, le=100)
+    outbox_max_attempts: int = Field(default=10, ge=1, le=100)
+    outbox_lease_seconds: int = Field(default=30, ge=5, le=3600)
+    outbox_max_backoff_seconds: int = Field(default=900, ge=1, le=86400)
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None
     cashfree_environment: str = "sandbox"
@@ -54,6 +61,14 @@ class Settings(BaseSettings):
             self.app_env.lower() == "development"
             if self.settlement_worker_enabled is None
             else self.settlement_worker_enabled
+        )
+
+    @property
+    def run_outbox_publisher(self) -> bool:
+        return (
+            self.app_env.lower() == "development"
+            if self.outbox_publisher_enabled is None
+            else self.outbox_publisher_enabled
         )
 
     @property

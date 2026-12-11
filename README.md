@@ -66,7 +66,7 @@ All demo contact-verification timestamps and Indian phone numbers are fixture va
 - **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; ratings are tied to delivered orders and held for moderation.
 - **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
 
-The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. Settlement runs in the API process for local development and as a separate `python -m crowd.worker` process in Docker Compose or production. Set `SETTLEMENT_WORKER_ENABLED=false` on production API instances; tune `SETTLEMENT_WORKER_BATCH_SIZE` and `SETTLEMENT_WORKER_POLL_SECONDS` for worker capacity. `/health/worker` reports heartbeat freshness and recent failure state. PostgreSQL row locks with `SKIP LOCKED` are the cross-replica correctness boundary; an in-memory lock is never used for bidding or settlement.
+Outbox events are committed with their business transaction, leased in bounded batches with PostgreSQL `SKIP LOCKED`, and published by a separate worker to Amazon SQS Standard. A worker crash after SQS accepts a message but before PostgreSQL records success can produce a duplicate; consumers must deduplicate on the stable `event_id` in the message. Failed sends retry with capped exponential backoff, storing only a sanitized error code. After `OUTBOX_MAX_ATTEMPTS`, the event remains visible as a PostgreSQL dead letter for moderator investigation; its payload is never exposed by the moderation API. Set `OUTBOX_SQS_QUEUE_URL` to an SQS Standard queue and grant the worker's AWS role `sqs:SendMessage` on that queue. Credentials use the normal AWS SDK provider chain. Start the optional Compose worker with `docker compose --profile outbox up outbox-publisher`; it requires the queue URL. Tune `OUTBOX_PUBLISHER_BATCH_SIZE`, `OUTBOX_PUBLISHER_POLL_SECONDS`, `OUTBOX_LEASE_SECONDS`, and `OUTBOX_MAX_BACKOFF_SECONDS` for deployment capacity. `/health/outbox` reports pending/dead-letter counts and publisher heartbeat freshness. Settlement runs in the API process for local development and as a separate `python -m crowd.worker` process in Docker Compose or production. Set `SETTLEMENT_WORKER_ENABLED=false` on production API instances; tune `SETTLEMENT_WORKER_BATCH_SIZE` and `SETTLEMENT_WORKER_POLL_SECONDS` for worker capacity. `/health/worker` reports heartbeat freshness and recent failure state. PostgreSQL row locks with `SKIP LOCKED` are the cross-replica correctness boundary; an in-memory lock is never used for bidding or settlement.
 
 ## Implemented flows
 
@@ -94,6 +94,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 - `POST /v1/webhooks/payments` (development-only manual sandbox HMAC)
 - `POST /v1/webhooks/kyc` (OKYC HMAC-SHA256 over the exact raw body with a five-minute timestamp window)
 - `GET /health/live`, `GET /health/ready`
+- `GET /health/outbox`, moderator `GET /v1/moderation/outbox/dead-letters`
 
 ## Deliberate production gates
 
