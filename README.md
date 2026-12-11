@@ -1,0 +1,53 @@
+# CROWD — India-first auctions
+
+CROWD is a portfolio project for a trusted, India-first auction marketplace. This first milestone is the transactional backend for listings, bidding, and the post-auction order lifecycle. Prices are integer **paise** end to end; clients format them as INR.
+
+## Start locally
+
+Requirements: Python 3.12+, Docker Desktop, Git.
+
+1. Copy `.env.example` to `.env` and replace both secrets with random values (at least 32 bytes for `JWT_SECRET`).
+2. Start PostgreSQL and the API: `docker compose up --build`.
+3. Open interactive API docs at <http://localhost:8000/docs> and health checks at `/health/live` and `/health/ready`.
+
+For local Python development, create a virtual environment, install `pip install -e '.[dev]'`, start only PostgreSQL with `docker compose up -d postgres`, then run `alembic upgrade head` and `uvicorn crowd.main:app --reload --app-dir backend`.
+
+> The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. The payment intent is a sandbox instruction only. No real payment is captured.
+
+## Architecture
+
+- **API:** FastAPI modular monolith, synchronous SQLAlchemy sessions, explicit versioned JSON routes.
+- **System of record:** PostgreSQL. Bid placement takes a `SELECT ... FOR UPDATE` lock on the auction row so two API replicas cannot accept the same minimum bid concurrently.
+- **Money:** integer paise; progressive bid increments are ₹100, ₹500, ₹1,000, and ₹5,000 as price bands rise. Never use floating point.
+- **Auction settlement:** a background worker closes expired auctions and creates at most one order per auction. Near-close bids extend by 2 minutes, at most 3 times. Unpaid winning offers expire and move to the next unclaimed eligible bidder above the reserve.
+- **Reliability:** request idempotency keys for bids; signed, de-duplicated payment webhooks; transactional outbox rows for events; audit trail for sensitive state transitions.
+- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller verification is explicitly a development stub.
+- **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
+
+The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. The close/payment-expiry worker runs inside the API process for this single-node milestone; production should run it as a separately deployed worker. PostgreSQL row locks are the correctness boundary; an in-memory lock is never used for bids.
+
+## Implemented flows
+
+1. Register and receive a bearer token from `/v1/auth/token`.
+2. In development only, use `/v1/seller/verification/demo` with a syntactically valid sample PAN to unlock seller listing.
+3. Create a draft listing, then publish it. Draft-only edits and cancellation are enforced.
+4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.
+5. The worker settles an ended auction when the reserve is met; the winning bidder gets one order and a 48-hour checkout window.
+6. Set a validated delivery address, request a sandbox payment intent, then exercise the signed webhook. Seller marks paid orders shipped; buyer confirms delivery.
+
+## API map
+
+- `POST /v1/auth/register`, `POST /v1/auth/token`, `GET /v1/me`
+- `POST /v1/seller/verification/demo`
+- `POST /v1/auctions`, `PATCH /v1/auctions/{id}`, `POST /v1/auctions/{id}/publish`, `POST /v1/auctions/{id}/cancel`
+- `GET /v1/auctions`, `GET /v1/auctions/{id}`, `GET /v1/auctions/{id}/bids`, `GET /v1/categories`
+- `POST /v1/auctions/{id}/bids` (`Idempotency-Key` required), `PUT/DELETE /v1/auctions/{id}/watchlist`
+- `GET /v1/me/watchlist`, `/v1/me/bids`, `/v1/me/orders`
+- `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/demo-payment-intent`
+- `POST /v1/orders/{id}/mark-shipped`, `POST /v1/orders/{id}/confirm-delivery`
+- `POST /v1/webhooks/payments` (HMAC-SHA256 over the exact raw body)
+- `GET /health/live`, `GET /health/ready`
+
+## Deliberate production gates
+
+Before a real launch: integrate a compliant payment provider and verify webhook replay behavior; implement OTP/email verification and identity/KYC using a certified provider; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, reconciliation/refunds/tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.

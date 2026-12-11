@@ -1,0 +1,180 @@
+import re
+from datetime import UTC, datetime, timedelta
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    HttpUrl,
+    field_validator,
+    model_validator,
+)
+
+
+class RegisterInput(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=128)
+    display_name: str = Field(min_length=2, max_length=80)
+    phone_e164: str | None = None
+    city: str | None = Field(default=None, max_length=80)
+    pincode: str | None = None
+
+    @field_validator("display_name", "city")
+    @classmethod
+    def strip_profile_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Value cannot be blank")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("phone_e164")
+    @classmethod
+    def valid_indian_phone(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"\+91[6-9]\d{9}", value):
+            raise ValueError("Use an Indian mobile number in +91XXXXXXXXXX format")
+        return value
+
+    @field_validator("pincode")
+    @classmethod
+    def valid_pincode(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[1-9][0-9]{5}", value):
+            raise ValueError("Enter a valid 6-digit Indian PIN code")
+        return value
+
+
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class TokenOutput(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user_id: str
+
+
+class DemoSellerVerification(BaseModel):
+    pan: str = Field(pattern=r"^[A-Z]{5}[0-9]{4}[A-Z]$")
+
+
+class AuctionCreate(BaseModel):
+    title: str = Field(min_length=5, max_length=140)
+    description: str = Field(min_length=20, max_length=5000)
+    category: str = Field(min_length=2, max_length=40)
+    condition: str = Field(pattern=r"^(new|like_new|good|fair|collectible)$")
+    image_urls: list[HttpUrl] = Field(min_length=1, max_length=10)
+    city: str = Field(min_length=2, max_length=80)
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+    starting_price_paise: int = Field(gt=0, le=2_000_000_000)
+    reserve_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    start_at: datetime | None = None
+    end_at: datetime
+
+    @field_validator("title", "description", "city", "category")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value cannot be blank")
+        return value
+
+    @field_validator("image_urls")
+    @classmethod
+    def require_https_images(cls, values: list[HttpUrl]) -> list[HttpUrl]:
+        if any(url.scheme != "https" for url in values):
+            raise ValueError("Image URLs must use HTTPS")
+        return values
+
+    @model_validator(mode="after")
+    def dates_and_reserve(self):
+        now = datetime.now(UTC)
+        start = self.start_at or now
+        if start.tzinfo is None or self.end_at.tzinfo is None:
+            raise ValueError("Auction times must include a timezone")
+        if start < now - timedelta(seconds=30):
+            raise ValueError("Auction start cannot be in the past")
+        if not timedelta(hours=1) <= self.end_at - start <= timedelta(days=14):
+            raise ValueError("Auction duration must be between 1 hour and 14 days")
+        if (
+            self.reserve_price_paise is not None
+            and self.reserve_price_paise < self.starting_price_paise
+        ):
+            raise ValueError("Reserve price cannot be below the starting price")
+        self.start_at = start
+        self.city = self.city.strip()
+        self.category = self.category.strip().lower()
+        return self
+
+
+class AuctionPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=5, max_length=140)
+    description: str | None = Field(default=None, min_length=20, max_length=5000)
+    category: str | None = Field(default=None, min_length=2, max_length=40)
+    condition: str | None = Field(default=None, pattern=r"^(new|like_new|good|fair|collectible)$")
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+    pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
+    starting_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    reserve_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
+
+    @field_validator("title", "description", "category", "city", mode="before")
+    @classmethod
+    def strip_patch_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Value cannot be blank")
+        return value
+
+
+class BidInput(BaseModel):
+    amount_paise: int = Field(gt=0, le=2_000_000_000)
+
+
+class ShippingInput(BaseModel):
+    full_name: str = Field(min_length=2, max_length=100)
+    phone_e164: str = Field(pattern=r"^\+91[6-9][0-9]{9}$")
+    address: str = Field(min_length=8, max_length=500)
+    city: str = Field(min_length=2, max_length=80)
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+
+
+class WebhookInput(BaseModel):
+    event_id: str = Field(min_length=1, max_length=120)
+    event_type: str
+    order_id: str
+    amount_paise: int = Field(gt=0)
+    currency: str = Field(default="INR", pattern=r"^INR$")
+
+
+class AuctionOutput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    seller_id: str
+    title: str
+    description: str
+    category: str
+    condition: str
+    image_urls: list[str]
+    city: str
+    pincode: str
+    starting_price_paise: int
+    current_bid_paise: int | None
+    status: str
+    start_at: datetime
+    end_at: datetime
+    extension_count: int

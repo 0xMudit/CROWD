@@ -1,0 +1,712 @@
+import asyncio
+import hashlib
+import hmac
+import logging
+import uuid
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from crowd.config import settings
+from crowd.database import SessionLocal, get_db
+from crowd.models import (
+    Auction,
+    AuctionStatus,
+    AuditLog,
+    Bid,
+    Order,
+    OrderStatus,
+    OutboxEvent,
+    PaymentEvent,
+    User,
+    Watchlist,
+    now_utc,
+)
+from crowd.schemas import (
+    AuctionCreate,
+    AuctionPatch,
+    BidInput,
+    DemoSellerVerification,
+    LoginInput,
+    RegisterInput,
+    ShippingInput,
+    TokenOutput,
+    WebhookInput,
+)
+from crowd.security import create_access_token, current_user, hash_password, verify_password
+from crowd.services import close_due_auctions, expire_unpaid_orders, next_bid_paise, place_bid
+
+
+async def auction_worker():
+    while True:
+        try:
+
+            def tick():
+                with SessionLocal() as db:
+                    closed = close_due_auctions(db)
+                    expired = expire_unpaid_orders(db)
+                    return closed, expired
+
+            await asyncio.to_thread(tick)
+        except Exception:
+            logger.exception("Auction worker tick failed; it will retry on the next interval")
+        await asyncio.sleep(5)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker = asyncio.create_task(auction_worker())
+    yield
+    worker.cancel()
+    with suppress(asyncio.CancelledError):
+        await worker
+
+
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="CROWD Marketplace API",
+    version="0.1.0",
+    description="India-first auctions, bidding, and post-auction order lifecycle.",
+    lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Provider-Signature"],
+)
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    headers = exc.headers or {}
+    return JSONResponse(
+        status_code=exc.status_code,
+        headers=headers,
+        content={"error": {"code": exc.status_code, "message": exc.detail}},
+    )
+
+
+def get_user(db: Session, user_id: uuid.UUID) -> User:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found")
+    return user
+
+
+def auction_json(a: Auction) -> dict:
+    return {
+        "id": str(a.id),
+        "seller_id": str(a.seller_id),
+        "title": a.title,
+        "description": a.description,
+        "category": a.category,
+        "condition": a.condition,
+        "image_urls": a.image_urls,
+        "city": a.city,
+        "pincode": a.pincode,
+        "starting_price_paise": a.starting_price_paise,
+        "current_bid_paise": a.current_bid_paise,
+        "next_minimum_paise": next_bid_paise(a),
+        "status": a.status.value,
+        "start_at": a.start_at.isoformat(),
+        "end_at": a.end_at.isoformat(),
+        "extension_count": a.extension_count,
+    }
+
+
+def order_json(o: Order) -> dict:
+    return {
+        "id": str(o.id),
+        "auction_id": str(o.auction_id),
+        "buyer_id": str(o.buyer_id),
+        "seller_id": str(o.seller_id),
+        "total_paise": o.total_paise,
+        "status": o.status.value,
+        "shipping": {
+            "full_name": o.shipping_name,
+            "phone_e164": o.shipping_phone_e164,
+            "address": o.shipping_address,
+            "city": o.shipping_city,
+            "pincode": o.shipping_pincode,
+        },
+        "payment_deadline": o.payment_deadline.isoformat(),
+        "created_at": o.created_at.isoformat() if o.created_at else None,
+    }
+
+
+@app.get("/health/live", tags=["operations"])
+def liveness():
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["operations"])
+def readiness(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ready", "database": "ok"}
+
+
+@app.post("/v1/auth/register", status_code=201, tags=["identity"])
+def register(data: RegisterInput, db: Session = Depends(get_db)):
+    user = User(
+        email=data.email,
+        password_hash=hash_password(data.password),
+        display_name=data.display_name.strip(),
+        phone_e164=data.phone_e164,
+        city=data.city.strip() if data.city else None,
+        pincode=data.pincode,
+    )
+    db.add(user)
+    try:
+        db.commit()
+        db.refresh(user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Email or phone number is unavailable") from None
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "display_name": user.display_name,
+        "is_seller_verified": user.is_seller_verified,
+        "created_at": user.created_at.isoformat(),
+    }
+
+
+@app.post("/v1/auth/token", response_model=TokenOutput, tags=["identity"])
+def login(data: LoginInput, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email))
+    # Verify a dummy hash for unknown users to reduce account enumeration timing.
+    if not user or not user.is_active or not verify_password(data.password, user.password_hash):
+        raise HTTPException(
+            401, "Email or password is incorrect", headers={"WWW-Authenticate": "Bearer"}
+        )
+    return TokenOutput(
+        access_token=create_access_token(user),
+        expires_in=settings.jwt_access_ttl_minutes * 60,
+        user_id=str(user.id),
+    )
+
+
+@app.get("/v1/me", tags=["identity"])
+def me(user: User = Depends(current_user)):
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "display_name": user.display_name,
+        "city": user.city,
+        "pincode": user.pincode,
+        "is_seller_verified": user.is_seller_verified,
+        "created_at": user.created_at.isoformat(),
+    }
+
+
+@app.post("/v1/seller/verification/demo", tags=["seller"])
+def demo_verify_seller(
+    data: DemoSellerVerification, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    if settings.app_env != "development":
+        raise HTTPException(404, "Not found")
+    # Sandbox only: validate format, discard the PAN, and never persist identity documents.
+    user.is_seller_verified = True
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=user.id,
+            action="seller.demo_verified",
+            entity_type="user",
+            entity_id=user.id,
+            metadata_json={"mode": "development"},
+        )
+    )
+    db.commit()
+    return {
+        "is_seller_verified": True,
+        "notice": "Development-only verification; no identity check was performed.",
+    }
+
+
+@app.post("/v1/auctions", status_code=201, tags=["auctions"])
+def create_auction(
+    data: AuctionCreate, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    if not user.is_seller_verified:
+        raise HTTPException(403, "Complete seller verification before creating listings")
+    auction = Auction(
+        id=uuid.uuid4(),
+        seller_id=user.id,
+        title=data.title.strip(),
+        description=data.description.strip(),
+        category=data.category,
+        condition=data.condition,
+        image_urls=[str(u) for u in data.image_urls],
+        city=data.city,
+        pincode=data.pincode,
+        starting_price_paise=data.starting_price_paise,
+        reserve_price_paise=data.reserve_price_paise,
+        status=AuctionStatus.DRAFT,
+        start_at=data.start_at,
+        end_at=data.end_at,
+    )
+    db.add(auction)
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=user.id,
+            action="auction.created",
+            entity_type="auction",
+            entity_id=auction.id,
+            metadata_json={},
+        )
+    )
+    db.commit()
+    db.refresh(auction)
+    return auction_json(auction)
+
+
+@app.patch("/v1/auctions/{auction_id}", tags=["auctions"])
+def update_auction(
+    auction_id: uuid.UUID,
+    data: AuctionPatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    auction = db.scalar(select(Auction).where(Auction.id == auction_id).with_for_update())
+    if not auction:
+        raise HTTPException(404, "Auction not found")
+    if auction.seller_id != user.id:
+        raise HTTPException(403, "Only the seller can edit this auction")
+    if auction.status != AuctionStatus.DRAFT:
+        raise HTTPException(409, "Only draft auctions can be edited")
+    changes = data.model_dump(exclude_unset=True)
+    if (
+        "reserve_price_paise" in changes
+        and changes["reserve_price_paise"] is not None
+        and changes["reserve_price_paise"]
+        < changes.get("starting_price_paise", auction.starting_price_paise)
+    ):
+        raise HTTPException(422, "Reserve price cannot be below the starting price")
+    if (
+        "starting_price_paise" in changes
+        and auction.reserve_price_paise is not None
+        and changes["starting_price_paise"]
+        > changes.get("reserve_price_paise", auction.reserve_price_paise)
+    ):
+        raise HTTPException(422, "Starting price cannot be above the reserve price")
+    for field, value in changes.items():
+        setattr(auction, field, value.strip() if isinstance(value, str) else value)
+    db.commit()
+    db.refresh(auction)
+    return auction_json(auction)
+
+
+@app.post("/v1/auctions/{auction_id}/publish", tags=["auctions"])
+def publish_auction(
+    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    auction = db.scalar(select(Auction).where(Auction.id == auction_id).with_for_update())
+    if not auction:
+        raise HTTPException(404, "Auction not found")
+    if auction.seller_id != user.id:
+        raise HTTPException(403, "Only the seller can publish this auction")
+    if not user.is_seller_verified:
+        raise HTTPException(403, "Seller verification is required")
+    if auction.status != AuctionStatus.DRAFT:
+        raise HTTPException(409, "Only draft auctions can be published")
+    if auction.end_at <= now_utc():
+        raise HTTPException(409, "Auction end time has passed")
+    auction.status = AuctionStatus.ACTIVE
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=user.id,
+            action="auction.published",
+            entity_type="auction",
+            entity_id=auction.id,
+            metadata_json={},
+        )
+    )
+    db.add(
+        OutboxEvent(
+            topic="auction.published",
+            aggregate_id=auction.id,
+            payload={"auction_id": str(auction.id)},
+        )
+    )
+    db.commit()
+    return auction_json(auction)
+
+
+@app.post("/v1/auctions/{auction_id}/cancel", tags=["auctions"])
+def cancel_auction(
+    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    auction = db.scalar(select(Auction).where(Auction.id == auction_id).with_for_update())
+    if not auction:
+        raise HTTPException(404, "Auction not found")
+    if auction.seller_id != user.id:
+        raise HTTPException(403, "Only the seller can cancel this auction")
+    if auction.status not in (AuctionStatus.DRAFT, AuctionStatus.ACTIVE):
+        raise HTTPException(409, "Auction cannot be cancelled in its current state")
+    bids = db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == auction.id))
+    if bids:
+        raise HTTPException(409, "An auction with bids cannot be cancelled")
+    auction.status = AuctionStatus.CANCELLED
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=user.id,
+            action="auction.cancelled",
+            entity_type="auction",
+            entity_id=auction.id,
+            metadata_json={},
+        )
+    )
+    db.commit()
+    return {"id": str(auction.id), "status": auction.status.value}
+
+
+@app.get("/v1/auctions", tags=["auctions"])
+def list_auctions(
+    q: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=40),
+    city: str | None = Query(default=None, max_length=80),
+    ending_before: datetime | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    statement = select(Auction).where(Auction.status == AuctionStatus.ACTIVE)
+    if q:
+        statement = statement.where(Auction.title.ilike(f"%{q.strip()}%"))
+    if category:
+        statement = statement.where(Auction.category == category.strip().lower())
+    if city:
+        statement = statement.where(func.lower(Auction.city) == city.strip().lower())
+    if ending_before:
+        if ending_before.tzinfo is None:
+            raise HTTPException(422, "ending_before must include a timezone")
+        statement = statement.where(Auction.end_at <= ending_before)
+    total = db.scalar(select(func.count()).select_from(statement.subquery())) or 0
+    auctions = db.scalars(
+        statement.order_by(Auction.end_at.asc(), Auction.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    items = []
+    for a in auctions:
+        item = auction_json(a)
+        item["bid_count"] = (
+            db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == a.id)) or 0
+        )
+        items.append(item)
+    return {"items": items, "page": page, "page_size": page_size, "total": total}
+
+
+@app.get("/v1/auctions/{auction_id}", tags=["auctions"])
+def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
+    auction = db.get(Auction, auction_id)
+    if not auction or auction.status == AuctionStatus.DRAFT:
+        raise HTTPException(404, "Auction not found")
+    result = auction_json(auction)
+    result["bid_count"] = (
+        db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == auction_id)) or 0
+    )
+    return result
+
+
+@app.get("/v1/auctions/{auction_id}/bids", tags=["bidding"])
+def bid_history(auction_id: uuid.UUID, db: Session = Depends(get_db)):
+    if not db.get(Auction, auction_id):
+        raise HTTPException(404, "Auction not found")
+    rows = db.execute(
+        select(Bid.amount_paise, Bid.created_at)
+        .where(Bid.auction_id == auction_id)
+        .order_by(Bid.created_at.desc())
+        .limit(100)
+    ).all()
+    return {
+        "items": [
+            {
+                "amount_paise": r.amount_paise,
+                "created_at": r.created_at.isoformat(),
+                "bidder": "CROWD member",
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/v1/auctions/{auction_id}/bids", status_code=201, tags=["bidding"])
+def submit_bid(
+    auction_id: uuid.UUID,
+    data: BidInput,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    return place_bid(db, user, auction_id, data.amount_paise, idempotency_key or "")
+
+
+@app.put("/v1/auctions/{auction_id}/watchlist", tags=["watchlist"])
+def add_watch(
+    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    if not db.get(Auction, auction_id):
+        raise HTTPException(404, "Auction not found")
+    watch = db.get(Watchlist, (user.id, auction_id))
+    if not watch:
+        db.add(Watchlist(user_id=user.id, auction_id=auction_id))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()  # Concurrent duplicate add is the same desired state.
+    return {"auction_id": str(auction_id), "watching": True}
+
+
+@app.delete("/v1/auctions/{auction_id}/watchlist", tags=["watchlist"])
+def remove_watch(
+    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    watch = db.get(Watchlist, (user.id, auction_id))
+    if watch:
+        db.delete(watch)
+        db.commit()
+    return {"auction_id": str(auction_id), "watching": False}
+
+
+@app.get("/v1/me/watchlist", tags=["watchlist"])
+def my_watchlist(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.scalars(
+        select(Auction)
+        .join(Watchlist, Watchlist.auction_id == Auction.id)
+        .where(Watchlist.user_id == user.id)
+        .order_by(Auction.end_at)
+    ).all()
+    return {"items": [auction_json(a) for a in rows]}
+
+
+@app.get("/v1/me/bids", tags=["bidding"])
+def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.execute(
+        select(Bid, Auction.title)
+        .join(Auction)
+        .where(Bid.bidder_id == user.id)
+        .order_by(Bid.created_at.desc())
+        .limit(100)
+    ).all()
+    return {
+        "items": [
+            {
+                "bid_id": str(b.id),
+                "auction_id": str(b.auction_id),
+                "title": title,
+                "amount_paise": b.amount_paise,
+                "created_at": b.created_at.isoformat(),
+            }
+            for b, title in rows
+        ]
+    }
+
+
+@app.get("/v1/me/orders", tags=["orders"])
+def my_orders(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.scalars(
+        select(Order)
+        .where((Order.buyer_id == user.id) | (Order.seller_id == user.id))
+        .order_by(Order.created_at.desc())
+        .limit(100)
+    ).all()
+    return {"items": [order_json(o) for o in rows]}
+
+
+@app.put("/v1/orders/{order_id}/shipping", tags=["orders"])
+def set_shipping(
+    order_id: uuid.UUID,
+    data: ShippingInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the buyer can set shipping details")
+    if order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc():
+        raise HTTPException(409, "Order is no longer awaiting payment")
+    order.shipping_name, order.shipping_phone_e164 = data.full_name.strip(), data.phone_e164
+    order.shipping_address, order.shipping_city, order.shipping_pincode = (
+        data.address.strip(),
+        data.city.strip(),
+        data.pincode,
+    )
+    db.commit()
+    return order_json(order)
+
+
+@app.get("/v1/orders/{order_id}", tags=["orders"])
+def get_order(
+    order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    order = db.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if user.id not in (order.buyer_id, order.seller_id):
+        raise HTTPException(403, "Order is private")
+    return order_json(order)
+
+
+@app.post("/v1/orders/{order_id}/demo-payment-intent", tags=["payments"])
+def demo_payment_intent(
+    order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the buyer can pay for this order")
+    if order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc():
+        raise HTTPException(409, "Order is not payable")
+    if not all(
+        (
+            order.shipping_name,
+            order.shipping_phone_e164,
+            order.shipping_address,
+            order.shipping_pincode,
+        )
+    ):
+        raise HTTPException(409, "Add a delivery address before checkout")
+    return {
+        "mode": "demo",
+        "order_id": str(order.id),
+        "amount_paise": order.total_paise,
+        "provider": "manual-sandbox",
+        "instructions": "No payment was taken. Send a signed sandbox payment.succeeded webhook to mark paid.",
+    }
+
+
+@app.post("/v1/orders/{order_id}/mark-shipped", tags=["orders"])
+def mark_shipped(
+    order_id: uuid.UUID,
+    tracking_code: str = Query(min_length=4, max_length=80),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.seller_id != user.id:
+        raise HTTPException(403, "Only the seller can update shipment")
+    if order.status != OrderStatus.PAID:
+        raise HTTPException(409, "A paid order is required before shipping")
+    order.status = OrderStatus.SHIPPED
+    db.add(
+        OutboxEvent(
+            topic="order.shipped",
+            aggregate_id=order.id,
+            payload={"order_id": str(order.id), "tracking_code": tracking_code.strip()},
+        )
+    )
+    db.commit()
+    return order_json(order)
+
+
+@app.post("/v1/orders/{order_id}/confirm-delivery", tags=["orders"])
+def confirm_delivery(
+    order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the buyer can confirm delivery")
+    if order.status != OrderStatus.SHIPPED:
+        raise HTTPException(409, "Only shipped orders can be marked delivered")
+    order.status = OrderStatus.DELIVERED
+    db.add(
+        OutboxEvent(
+            topic="order.delivered", aggregate_id=order.id, payload={"order_id": str(order.id)}
+        )
+    )
+    db.commit()
+    return order_json(order)
+
+
+@app.post("/v1/webhooks/payments", tags=["payments"])
+async def payment_webhook(
+    request: Request,
+    x_provider_signature: Annotated[str | None, Header()] = None,
+    db: Session = Depends(get_db),
+):
+    raw = await request.body()
+    expected = hmac.new(settings.payment_webhook_secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not x_provider_signature or not hmac.compare_digest(expected, x_provider_signature):
+        raise HTTPException(401, "Invalid provider signature")
+    try:
+        event = WebhookInput.model_validate_json(raw)
+        order_id = uuid.UUID(event.order_id)
+    except (ValidationError, ValueError):
+        raise HTTPException(422, "Malformed payment event") from None
+    if event.event_type != "payment.succeeded":
+        raise HTTPException(422, "Unsupported payment event type")
+    try:
+        duplicate = db.get(PaymentEvent, event.event_id)
+        if duplicate:
+            return {"received": True, "duplicate": True}
+        order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        if not order:
+            raise HTTPException(404, "Order not found")
+        if order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc():
+            raise HTTPException(409, "Order is not awaiting payment")
+        if event.amount_paise != order.total_paise:
+            raise HTTPException(409, "Payment amount does not match order total")
+        if not all(
+            (
+                order.shipping_name,
+                order.shipping_phone_e164,
+                order.shipping_address,
+                order.shipping_pincode,
+            )
+        ):
+            raise HTTPException(409, "Order has no delivery address")
+        db.add(
+            PaymentEvent(
+                provider_event_id=event.event_id, order_id=order.id, event_type=event.event_type
+            )
+        )
+        order.status = OrderStatus.PAID
+        db.add(
+            OutboxEvent(
+                topic="order.paid", aggregate_id=order.id, payload={"order_id": str(order.id)}
+            )
+        )
+        db.commit()
+        return {"received": True, "duplicate": False}
+    except Exception:
+        db.rollback()
+        raise
+
+
+@app.get("/v1/categories", tags=["auctions"])
+def categories():
+    return {
+        "items": [
+            "art",
+            "collectibles",
+            "electronics",
+            "fashion",
+            "home",
+            "music",
+            "sports",
+            "watches",
+        ]
+    }

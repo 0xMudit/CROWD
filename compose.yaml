@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: crowd
+      POSTGRES_USER: crowd
+      POSTGRES_PASSWORD: crowd_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - crowd-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crowd -d crowd"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://crowd:crowd_dev_only@postgres:5432/crowd
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && uvicorn crowd.main:app --host 0.0.0.0 --port 8000"]
+volumes:
+  crowd-postgres:

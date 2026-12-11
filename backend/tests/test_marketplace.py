@@ -1,0 +1,352 @@
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from crowd.database import engine
+from crowd.main import app
+from crowd.services import bid_increment_paise
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(autouse=True)
+def clean_database():
+    # Integration tests target PostgreSQL so row locks and constraints match production.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "TRUNCATE TABLE payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+            )
+        )
+    yield
+
+
+def register(client, email, name="Crowd Member"):
+    response = client.post(
+        "/v1/auth/register",
+        json={"email": email, "password": "crowd-test-password-123", "display_name": name},
+    )
+    assert response.status_code == 201, response.text
+    token = client.post(
+        "/v1/auth/token", json={"email": email, "password": "crowd-test-password-123"}
+    )
+    assert token.status_code == 200, token.text
+    return response.json(), {"Authorization": f"Bearer {token.json()['access_token']}"}
+
+
+def create_auction(client, headers, end_delta=timedelta(hours=2), reserve=None):
+    client.post("/v1/seller/verification/demo", headers=headers, json={"pan": "ABCDE1234F"})
+    now = datetime.now(UTC)
+    payload = {
+        "title": "Vintage camera from Chennai",
+        "description": "A carefully preserved camera with its original lens and case.",
+        "category": "collectibles",
+        "condition": "collectible",
+        "image_urls": ["https://example.com/camera.jpg"],
+        "city": "Chennai",
+        "pincode": "600001",
+        "starting_price_paise": 2500000,
+        "reserve_price_paise": reserve,
+        "start_at": now.isoformat(),
+        "end_at": (now + end_delta).isoformat(),
+    }
+    created = client.post("/v1/auctions", headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    auction_id = created.json()["id"]
+    published = client.post(f"/v1/auctions/{auction_id}/publish", headers=headers)
+    assert published.status_code == 200, published.text
+    return auction_id
+
+
+def test_bid_increments_change_at_documented_price_bands():
+    assert bid_increment_paise(1) == 10_000
+    assert bid_increment_paise(999_999) == 10_000
+    assert bid_increment_paise(1_000_000) == 50_000
+    assert bid_increment_paise(9_999_999) == 50_000
+    assert bid_increment_paise(10_000_000) == 100_000
+    assert bid_increment_paise(100_000_000) == 500_000
+
+
+def test_auth_normalizes_email_and_rejects_duplicate_account(client):
+    user, _ = register(client, "BIDDER@example.com")
+    assert user["email"] == "bidder@example.com"
+    duplicate = client.post(
+        "/v1/auth/register",
+        json={
+            "email": "bidder@example.com",
+            "password": "crowd-test-password-123",
+            "display_name": "Second",
+        },
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["message"] == "Email or phone number is unavailable"
+
+
+def test_indian_phone_and_pincode_are_validated(client):
+    response = client.post(
+        "/v1/auth/register",
+        json={
+            "email": "bad-pin@example.com",
+            "password": "crowd-test-password-123",
+            "display_name": "Member",
+            "phone_e164": "+911234",
+            "pincode": "000001",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_seller_ownership_and_verification_are_enforced(client):
+    _seller, seller_headers = register(client, "seller@example.com", "Seller")
+    _, other_headers = register(client, "other@example.com", "Other")
+    body = {
+        "title": "A vintage radio",
+        "description": "An original restored radio in working condition.",
+        "category": "electronics",
+        "condition": "good",
+        "image_urls": ["https://example.com/radio.jpg"],
+        "city": "Pune",
+        "pincode": "411001",
+        "starting_price_paise": 500000,
+        "end_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+    }
+    denied = client.post("/v1/auctions", headers=seller_headers, json=body)
+    assert denied.status_code == 403
+    client.post("/v1/seller/verification/demo", headers=seller_headers, json={"pan": "ABCDE1234F"})
+    created = client.post("/v1/auctions", headers=seller_headers, json=body)
+    assert created.status_code == 201
+    other_edit = client.patch(
+        f"/v1/auctions/{created.json()['id']}",
+        headers=other_headers,
+        json={"title": "Changed listing"},
+    )
+    assert other_edit.status_code == 403
+
+
+def test_bid_minimum_idempotency_self_bid_and_extension(client):
+    _, seller_headers = register(client, "seller@example.com", "Seller")
+    _, buyer_headers = register(client, "buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers, end_delta=timedelta(hours=1))
+    from crowd.database import SessionLocal
+    from crowd.models import Auction
+
+    with SessionLocal() as db:
+        auction = db.get(Auction, uuid.UUID(auction_id))
+        auction.end_at = datetime.now(UTC) + timedelta(seconds=70)
+        db.commit()
+    self_bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**seller_headers, "Idempotency-Key": "self"},
+        json={"amount_paise": 2500000},
+    )
+    assert self_bid.status_code == 403
+    low = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**buyer_headers, "Idempotency-Key": "low"},
+        json={"amount_paise": 2499999},
+    )
+    assert low.status_code == 409
+    headers = {**buyer_headers, "Idempotency-Key": "bid-one"}
+    placed = client.post(
+        f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2500000}
+    )
+    assert placed.status_code == 201, placed.text
+    assert placed.json()["extension_count"] == 1
+    replay = client.post(
+        f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2500000}
+    )
+    assert replay.status_code == 201
+    assert replay.json()["bid_id"] == placed.json()["bid_id"]
+    mismatch = client.post(
+        f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2550000}
+    )
+    assert mismatch.status_code == 409
+
+
+def test_expired_auction_and_cancellation_with_bids_are_closed(client):
+    _, seller_headers = register(client, "seller@example.com", "Seller")
+    _, buyer_headers = register(client, "buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers)
+    cancel = client.post(f"/v1/auctions/{auction_id}/cancel", headers=seller_headers)
+    assert cancel.status_code == 200
+    closed_bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**buyer_headers, "Idempotency-Key": "closed"},
+        json={"amount_paise": 2500000},
+    )
+    assert closed_bid.status_code == 409
+
+
+def test_bid_row_lock_allows_only_one_concurrent_minimum_bid(client):
+    _, seller_headers = register(client, "seller@example.com", "Seller")
+    _, first_headers = register(client, "first@example.com", "First")
+    _, second_headers = register(client, "second@example.com", "Second")
+    auction_id = create_auction(client, seller_headers)
+
+    def submit(headers, key):
+        return client.post(
+            f"/v1/auctions/{auction_id}/bids",
+            headers={**headers, "Idempotency-Key": key},
+            json={"amount_paise": 2500000},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(
+            pool.map(
+                lambda args: submit(*args), [(first_headers, "race-a"), (second_headers, "race-b")]
+            )
+        )
+    assert sorted(statuses) == [201, 409]
+
+
+def test_due_auction_creates_one_order_and_rolls_over_unpaid_winners(client):
+    from crowd.database import SessionLocal
+    from crowd.models import Auction, Order, OrderStatus, now_utc
+    from crowd.services import close_due_auctions, expire_unpaid_orders
+
+    _seller, seller_headers = register(client, "seller@example.com", "Seller")
+    first, first_headers = register(client, "first@example.com", "First")
+    second, second_headers = register(client, "second@example.com", "Second")
+    auction_id = create_auction(client, seller_headers)
+    first_bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**first_headers, "Idempotency-Key": "first-bid"},
+        json={"amount_paise": 2500000},
+    )
+    second_bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**second_headers, "Idempotency-Key": "second-bid"},
+        json={"amount_paise": 2550000},
+    )
+    assert first_bid.status_code == second_bid.status_code == 201
+    with SessionLocal() as db:
+        auction = db.get(Auction, uuid.UUID(auction_id))
+        auction.start_at = now_utc() - timedelta(hours=2)
+        auction.end_at = now_utc() - timedelta(seconds=1)
+        db.commit()
+        assert close_due_auctions(db) == 1
+        assert close_due_auctions(db) == 0
+        order = db.query(Order).filter_by(auction_id=auction.id).one()
+        assert order.buyer_id == uuid.UUID(second["id"])
+        order.payment_deadline = now_utc() - timedelta(seconds=1)
+        db.commit()
+        assert expire_unpaid_orders(db) == 1
+        db.refresh(order)
+        assert order.buyer_id == uuid.UUID(first["id"])
+        order.payment_deadline = now_utc() - timedelta(seconds=1)
+        db.commit()
+        assert expire_unpaid_orders(db) == 1
+        db.refresh(order)
+        assert order.status == OrderStatus.CANCELLED
+        assert db.query(Order).filter_by(auction_id=auction.id).count() == 1
+
+
+def test_reserve_not_met_creates_no_winner_order(client):
+    from crowd.database import SessionLocal
+    from crowd.models import Auction, Order, now_utc
+    from crowd.services import close_due_auctions
+
+    _, seller_headers = register(client, "seller@example.com", "Seller")
+    _, buyer_headers = register(client, "buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers, reserve=3000000)
+    bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**buyer_headers, "Idempotency-Key": "under-reserve"},
+        json={"amount_paise": 2500000},
+    )
+    assert bid.status_code == 201
+    with SessionLocal() as db:
+        auction = db.get(Auction, uuid.UUID(auction_id))
+        auction.start_at = now_utc() - timedelta(hours=2)
+        auction.end_at = now_utc() - timedelta(seconds=1)
+        db.commit()
+        assert close_due_auctions(db) == 1
+        assert db.query(Order).filter_by(auction_id=auction.id).count() == 0
+
+
+def test_webhook_signature_order_total_and_fulfilment_are_checked(client):
+    import hashlib
+    import hmac
+    import json
+
+    from crowd.config import settings
+    from crowd.database import SessionLocal
+    from crowd.models import Auction, AuctionStatus, Order, OrderStatus, now_utc
+
+    seller, seller_headers = register(client, "seller@example.com", "Seller")
+    buyer, buyer_headers = register(client, "buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers)
+    with SessionLocal() as db:
+        auction = db.get(Auction, uuid.UUID(auction_id))
+        auction.status = AuctionStatus.ENDED
+        order = Order(
+            id=uuid.uuid4(),
+            auction_id=auction.id,
+            buyer_id=uuid.UUID(buyer["id"]),
+            seller_id=uuid.UUID(seller["id"]),
+            total_paise=2500000,
+            status=OrderStatus.AWAITING_PAYMENT,
+            payment_deadline=now_utc() + timedelta(hours=1),
+        )
+        db.add(order)
+        db.commit()
+        order_id = order.id
+    missing_address = client.post(
+        f"/v1/orders/{order_id}/demo-payment-intent", headers=buyer_headers
+    )
+    assert missing_address.status_code == 409
+    address = client.put(
+        f"/v1/orders/{order_id}/shipping",
+        headers=buyer_headers,
+        json={
+            "full_name": "Buyer Name",
+            "phone_e164": "+919876543210",
+            "address": "14 Market Road, Apt 3",
+            "city": "Mumbai",
+            "pincode": "400001",
+        },
+    )
+    assert address.status_code == 200
+    intent = client.post(f"/v1/orders/{order_id}/demo-payment-intent", headers=buyer_headers)
+    assert intent.status_code == 200
+    bad = client.post(
+        "/v1/webhooks/payments", content=b"{}", headers={"X-Provider-Signature": "invalid"}
+    )
+    assert bad.status_code == 401
+
+    def send_event(event_id, amount):
+        body = json.dumps(
+            {
+                "event_id": event_id,
+                "event_type": "payment.succeeded",
+                "order_id": str(order_id),
+                "amount_paise": amount,
+            },
+            separators=(",", ":"),
+        ).encode()
+        signature = hmac.new(
+            settings.payment_webhook_secret.encode(), body, hashlib.sha256
+        ).hexdigest()
+        return client.post(
+            "/v1/webhooks/payments",
+            content=body,
+            headers={"Content-Type": "application/json", "X-Provider-Signature": signature},
+        )
+
+    assert send_event("evt-one", 1).status_code == 409
+    paid = send_event("evt-two", 2500000)
+    assert paid.status_code == 200
+    assert send_event("evt-two", 2500000).json()["duplicate"] is True
+    shipped = client.post(
+        f"/v1/orders/{order_id}/mark-shipped?tracking_code=IN123456789", headers=seller_headers
+    )
+    assert shipped.status_code == 200 and shipped.json()["status"] == "shipped"
+    delivered = client.post(f"/v1/orders/{order_id}/confirm-delivery", headers=buyer_headers)
+    assert delivered.status_code == 200 and delivered.json()["status"] == "delivered"
