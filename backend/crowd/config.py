@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     notification_max_backoff_seconds: int = Field(default=3600, ge=1, le=86400)
     notification_worker_poll_seconds: int = Field(default=5, ge=1, le=3600)
     notification_delivery_batch_size: int = Field(default=50, ge=1, le=100)
+    auction_stream_max_connections: int = Field(default=1000, ge=1, le=100000)
+    auction_stream_max_per_auction: int = Field(default=100, ge=1, le=10000)
+    auction_stream_poll_seconds: float = Field(default=1.0, ge=0.25, le=30)
+    auction_stream_heartbeat_seconds: int = Field(default=15, ge=5, le=120)
     seller_kyc_provider: str = "okyc"
     okyc_api_base_url: str = "https://api.okyc.stream"
     okyc_secret_key: str | None = None

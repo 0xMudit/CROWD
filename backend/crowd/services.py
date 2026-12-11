@@ -125,6 +125,7 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
 
         bid = Bid(id=uuid.uuid4(), auction_id=auction.id, bidder_id=user.id, amount_paise=amount)
         db.add(bid)
+        previous_end_at = auction.end_at
         auction.current_bid_paise = amount
         auction.leading_bidder_id = user.id
         if (
@@ -152,7 +153,16 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
             )
         )
         _outbox(
-            db, "auction.bid_placed", auction.id, {"bid_id": str(bid.id), "amount_paise": amount}
+            db,
+            "auction.bid_placed",
+            auction.id,
+            {
+                "bid_id": str(bid.id),
+                "amount_paise": amount,
+                "end_at": auction.end_at.isoformat(),
+                "extension_count": auction.extension_count,
+                "extended": auction.end_at > previous_end_at,
+            },
         )
         db.commit()
         return result

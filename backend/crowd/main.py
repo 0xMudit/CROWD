@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from crowd.auction_stream import create_auction_stream
 from crowd.config import settings
 from crowd.database import get_db
 from crowd.models import (
@@ -1122,6 +1123,19 @@ def list_auctions(
         )
         items.append(item)
     return {"items": items, "page": page, "page_size": page_size, "total": total}
+
+
+@app.get("/v1/auctions/{auction_id}/stream", tags=["auctions"])
+async def auction_event_stream(
+    auction_id: uuid.UUID,
+    request: Request,
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    db: Session = Depends(get_db),
+):
+    auction = db.get(Auction, auction_id)
+    if not auction or auction.status in {AuctionStatus.DRAFT, AuctionStatus.CANCELLED}:
+        raise HTTPException(404, "Auction not found")
+    return create_auction_stream(request, auction_id, last_event_id)
 
 
 @app.get("/v1/auctions/{auction_id}", tags=["auctions"])
