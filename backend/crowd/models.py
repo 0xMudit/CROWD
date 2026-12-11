@@ -288,6 +288,33 @@ class PaymentEvent(Base):
     )
 
 
+class PaymentIntent(Base):
+    __tablename__ = "payment_intents"
+    __table_args__ = (
+        UniqueConstraint("provider_order_id", name="uq_payment_intents_provider_order"),
+        CheckConstraint("amount_paise > 0", name="ck_payment_intents_amount_positive"),
+        CheckConstraint(
+            "status IN ('active', 'failed', 'user_dropped', 'paid', 'late_success', 'manual_review')",
+            name="ck_payment_intents_status",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("orders.id", ondelete="RESTRICT"), unique=True
+    )
+    provider: Mapped[str] = mapped_column(String(40))
+    provider_order_id: Mapped[str] = mapped_column(String(45))
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    status: Mapped[str] = mapped_column(String(24), default="active", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc, server_default=func.now()
+    )
+
+
 class IdempotencyRecord(Base):
     __tablename__ = "idempotency_records"
     __table_args__ = (

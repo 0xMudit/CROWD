@@ -45,7 +45,7 @@ Rules: prices are exact integer paise; the first accepted bid may equal the star
 
 `draft -> active -> ended` is the normal path; `draft -> cancelled` and `active -> cancelled` are allowed only when there are no bids. An active auction is closed once by the worker. When a reserve exists and is not met, the auction ends without an order. Otherwise one unique order is created for the leader with a 48-hour payment deadline. If an unpaid offer expires, the order is offered to the next unclaimed bidder at or above reserve. The same order row is reassigned; a claim table prevents repeatedly offering it to a bidder who already timed out. If no eligible bidder remains, the order is cancelled.
 
-Order transitions are `awaiting_payment -> paid -> shipped -> delivered`. A signed payment success event must match the exact order amount, use INR, arrive inside the checkout window, and have an address on the order. Webhook event IDs are unique, so provider retries are safe. Refunds, chargebacks, and late-provider-success reconciliation are intentionally production gates.
+Order transitions are `awaiting_payment -> paid -> shipped -> delivered`. The Cashfree adapter creates one provider order per CROWD order with a deterministic idempotency key; it sends the server-owned total as INR and returns only a hosted checkout session. A signed Cashfree success event must match the provider order, exact amount and INR currency, arrive inside the checkout window, and have an address on the order. Event IDs are unique, so provider retries are safe. Failed/user-dropped sessions can be retried against the same hosted order. A late capture, a distinct success after an order is paid, or an amount mismatch is recorded as `late_success`/`manual_review` and never silently fulfils the order. Refunds, chargebacks, automated reconciliation, and seller settlement are production gates.
 
 ## Data and trust boundaries
 
@@ -57,16 +57,18 @@ Order transitions are `awaiting_payment -> paid -> shipped -> delivered`. A sign
 | `idempotency_records` | API | actor + operation + key unique; hash binds the payload |
 | `orders` | settlement worker | one order per auction; positive total; explicit deadline |
 | `order_claims` | settlement worker | each bidder gets one checkout opportunity |
+| `payment_intents` | Cashfree adapter | one deterministic provider order per CROWD order; server total and INR; hosted session only |
 | `payment_events` | signed provider webhook | provider event ID unique and order amount must match |
 | `outbox_events` | same transaction as state change | no publish before business state commits |
 | `audit_logs` | sensitive API transitions | immutable event record for seller verification/listing actions |
 
-No payment credentials, PAN values, or identity document images are stored. The development seller verification stub validates a PAN-shaped string then discards it. Replace this with a certified KYC provider before production.
+No payment credentials, PAN values, hosted payment sessions, or identity document images are stored. Cashfree's opaque hosted session is returned with no-store caching and fetched again from the provider when a buyer resumes checkout. The development seller verification stub validates a PAN-shaped string then discards it. Replace this with a certified KYC provider before production.
 
 ## Operational decisions
 
 - PostgreSQL is mandatory for production bidding; `FOR UPDATE` and transaction advisory locks are correctness mechanisms.
 - API and settlement worker share a deployment only for local/portfolio scope. Do not run scheduler work inside request handlers.
+- Cashfree live mode stays disabled until provider approval of the marketplace/seller onboarding model, Easy Split and settlement configuration, production callback URLs, and operational/legal review.
 - Outbox publishing is not yet implemented. The next step is a leased, retryable publisher with idempotent consumers and a dead-letter workflow.
 - Real-time updates are not yet implemented. The outbox gives a safe foundation for WebSocket/SSE fanout without coupling bid commits to notification delivery.
 - Payment-provider integration, reconciliation, distributed rate limits, abuse detection, fraud review, image scanning, carrier events, push/email delivery, admin appeals, observability/SLOs, privacy requests, tax and refunds remain production gates.
