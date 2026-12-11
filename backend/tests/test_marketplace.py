@@ -149,6 +149,37 @@ def test_seller_can_correct_full_draft_and_publish_only_after_server_validation(
     assert published.json()["status"] == "active"
 
 
+def test_seller_auction_list_is_scoped_to_owner_and_preserves_draft_fields(client):
+    _, seller_headers = register(client, "studio-seller@example.com", "Studio Seller")
+    _, other_headers = register(client, "studio-other@example.com", "Other Seller")
+    active_id = create_auction(client, seller_headers)
+    other_active_id = create_auction(client, other_headers)
+    now = datetime.now(UTC)
+    draft = client.post(
+        "/v1/auctions", headers=seller_headers,
+        json={
+            "title": "Private draft from seller", "description": "Seller details stay available on the draft.",
+            "category": "art", "condition": "good", "image_urls": ["https://example.com/art.jpg"],
+            "city": "Jaipur", "pincode": "302001", "starting_price_paise": 100000,
+            "reserve_price_paise": 150000, "start_at": (now + timedelta(hours=2)).isoformat(),
+            "end_at": (now + timedelta(hours=5)).isoformat(),
+        },
+    )
+    assert draft.status_code == 201, draft.text
+
+    response = client.get("/v1/me/seller/auctions", headers=seller_headers)
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert {item["id"] for item in items} == {active_id, draft.json()["id"]}
+    draft_item = next(item for item in items if item["id"] == draft.json()["id"])
+    assert draft_item["status"] == "draft"
+    assert draft_item["reserve_price_paise"] == 150000
+    assert draft_item["bid_count"] == 0
+
+    forbidden_scope = client.get("/v1/me/seller/auctions", headers=other_headers)
+    assert {item["id"] for item in forbidden_scope.json()["items"]} == {other_active_id}
+
+
 def test_auth_normalizes_email_and_rejects_duplicate_account(client):
     user, _ = register(client, "BIDDER@example.com")
     assert user["email"] == "bidder@example.com"
@@ -421,6 +452,10 @@ def test_webhook_signature_order_total_and_fulfilment_are_checked(client):
     paid = send_event("evt-two", 2500000)
     assert paid.status_code == 200
     assert send_event("evt-two", 2500000).json()["duplicate"] is True
+    blank_tracking = client.post(
+        f"/v1/orders/{order_id}/mark-shipped?tracking_code=%20%20%20%20", headers=seller_headers
+    )
+    assert blank_tracking.status_code == 422
     shipped = client.post(
         f"/v1/orders/{order_id}/mark-shipped?tracking_code=IN123456789", headers=seller_headers
     )

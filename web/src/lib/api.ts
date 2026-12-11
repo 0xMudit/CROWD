@@ -87,6 +87,7 @@ export interface Auction {
   extension_count: number;
   seller_display_name?: string;
   reserve_status?: "no_reserve" | "not_met" | "met";
+  reserve_price_paise?: number | null;
 }
 
 export interface AuctionPage {
@@ -210,6 +211,8 @@ export const api = {
     }),
   me: () => request<User>("/v1/me"),
   categories: () => request<Page<string>>("/v1/categories", { authenticated: false }),
+  mySellerAuctions: () => request<Page<Auction>>("/v1/me/seller/auctions"),
+  cancelAuction: (id: string) => request<{ id: string; status: AuctionStatus }>(`/v1/auctions/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   auctions: (filters: { q?: string; category?: string; city?: string; ending_before?: string; page?: number; page_size?: number } = {}) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
@@ -233,4 +236,8 @@ export const api = {
   myWatchlist: () => request<Page<Auction>>("/v1/me/watchlist"),
   myBids: () => request<Page<UserBid>>("/v1/me/bids"),
   myOrders: () => request<Page<Order>>("/v1/me/orders"),
+  markShipped: (id: string, trackingCode: string) => {
+    const query = new URLSearchParams({ tracking_code: trackingCode.trim() });
+    return request<Order>(`/v1/orders/${encodeURIComponent(id)}/mark-shipped?${query.toString()}`, { method: "POST" });
+  },
 };
