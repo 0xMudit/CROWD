@@ -23,6 +23,8 @@ ruff format --check backend
 pytest -q
 ```
 
+For web work, run `cd web`, `npm ci`, `npm test`, and `npm run build`.
+
 For the API container path, copy `.env.example` to `.env`, set new local secrets, then run `docker compose up --build`.
 
 ## Branches and commits

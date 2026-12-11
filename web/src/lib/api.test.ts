@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, api, hasAccessToken, setAccessToken } from './api';
+
+afterEach(() => {
+  setAccessToken(null);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('CROWD API client', () => {
+  it('sends an in-memory bearer token to authenticated routes', async () => {
+    setAccessToken('tab-only-token');
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'u1' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.me();
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(options.headers).get('Authorization')).toBe('Bearer tab-only-token');
+  });
+
+  it('does not attach a bearer token to public requests', async () => {
+    setAccessToken('tab-only-token');
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: ['art'] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.categories();
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(options.headers).has('Authorization')).toBe(false);
+  });
+
+  it('surfaces the structured marketplace error message and details', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 409, message: 'Bid is below the current minimum', details: [{ field: 'amount_paise', message: 'too low' }] } }), { status: 409 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.placeBid('auction-1', 1000, 'bid-key')).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'Bid is below the current minimum',
+      status: 409,
+      details: [{ field: 'amount_paise', message: 'too low' }],
+    });
+  });
+
+  it('clears the tab token and signals the app on an expired session', async () => {
+    setAccessToken('expired-token');
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 401, message: 'Invalid or expired access token' } }), { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const expired = vi.fn();
+    window.addEventListener('crowd:auth-expired', expired);
+
+    await expect(api.me()).rejects.toBeInstanceOf(ApiError);
+
+    expect(hasAccessToken()).toBe(false);
+    expect(expired).toHaveBeenCalledOnce();
+    window.removeEventListener('crowd:auth-expired', expired);
+  });
+
+  it('turns network failures into a safe retry message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('secret transport detail')));
+
+    await expect(api.health()).rejects.toMatchObject({
+      message: 'CROWD is temporarily unreachable. Check your connection and try again.',
+      status: 0,
+    });
+  });
+});
