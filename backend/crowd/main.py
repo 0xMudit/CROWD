@@ -506,7 +506,7 @@ def my_watchlist(db: Session = Depends(get_db), user: User = Depends(current_use
 @app.get("/v1/me/bids", tags=["bidding"])
 def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = db.execute(
-        select(Bid, Auction.title)
+        select(Bid, Auction)
         .join(Auction)
         .where(Bid.bidder_id == user.id)
         .order_by(Bid.created_at.desc())
@@ -517,11 +517,14 @@ def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
             {
                 "bid_id": str(b.id),
                 "auction_id": str(b.auction_id),
-                "title": title,
+                "title": auction.title,
                 "amount_paise": b.amount_paise,
                 "created_at": b.created_at.isoformat(),
+                "auction_status": auction.status.value,
+                "current_bid_paise": auction.current_bid_paise,
+                "end_at": auction.end_at.isoformat(),
             }
-            for b, title in rows
+            for b, auction in rows
         ]
     }
 

@@ -103,6 +103,9 @@ export interface UserBid {
   title: string;
   amount_paise: number;
   created_at: string;
+  auction_status?: AuctionStatus;
+  current_bid_paise?: number | null;
+  end_at?: string;
 }
 
 export interface Order {

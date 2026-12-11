@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, setAccessToken, type User } from './lib/api';
 import AuctionBrowser from './components/AuctionBrowser';
+import BuyerActivity from './components/BuyerActivity';
 import './styles.css';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
@@ -74,6 +75,8 @@ function App() {
   const [categories, setCategories] = useState<string[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityAfterLogin, setActivityAfterLogin] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -82,6 +85,19 @@ function App() {
     api.categories().then((result) => { if (active) setCategories(result.items); }).catch(() => { if (active) setCategories([]); });
     return () => { active = false; };
   }, []);
+
+  function openActivity() {
+    if (!user) { setActivityAfterLogin(true); setAuthOpen(true); }
+    else setActivityOpen(true);
+  }
+
+  function openActivityAuction(id: string) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('auction', id);
+    window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    setActivityOpen(false);
+  }
 
   useEffect(() => {
     const expired = () => setUser(null);
@@ -101,7 +117,7 @@ function App() {
           <button className="nav-text-button" onClick={() => { setAuthOpen(true); setMobileMenuOpen(false); }}>Sell with us</button>
         </nav>
         <div className="header-actions">
-          <button className="watch-button" onClick={() => setAuthOpen(true)} aria-label="Open your watchlist"><span className="watch-icon">♡</span><span>Watchlist</span></button>
+          <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><span className="watch-icon">♡</span><span>Watchlist</span></button>
           {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <button className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></button>}
         </div>
       </header>
@@ -144,8 +160,9 @@ function App() {
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
-      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={() => setAuthOpen(true)}><span>♡</span>Saved</button><button onClick={() => setAuthOpen(true)}><span>＋</span>Sell</button><button onClick={() => setAuthOpen(true)}><span>○</span>{user ? 'Account' : 'Sign in'}</button></nav>
-      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); }} />}
+      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button><button onClick={() => setAuthOpen(true)}><span>＋</span>Sell</button><button onClick={() => setAuthOpen(true)}><span>○</span>{user ? 'Account' : 'Sign in'}</button></nav>
+      {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); setActivityAfterLogin(false); }} />}
+      {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} />}
     </div>
   );
 }

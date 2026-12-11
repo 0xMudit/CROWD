@@ -87,6 +87,36 @@ def test_auction_detail_exposes_seller_and_reserve_status_without_reserve_price(
     assert "reserve_price_paise" not in detail.json()
 
 
+def test_watchlist_is_idempotent_and_activity_keeps_cancelled_auction_state(client):
+    _, seller_headers = register(client, "activity-seller@example.com", "Seller")
+    _, buyer_headers = register(client, "activity-buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers)
+    cancelled_auction_id = create_auction(client, seller_headers)
+    watch_url = f"/v1/auctions/{cancelled_auction_id}/watchlist"
+
+    assert client.put(watch_url, headers=buyer_headers).json()["watching"] is True
+    assert client.put(watch_url, headers=buyer_headers).json()["watching"] is True
+    watched = client.get("/v1/me/watchlist", headers=buyer_headers)
+    assert len(watched.json()["items"]) == 1
+    bid = client.post(
+        f"/v1/auctions/{auction_id}/bids",
+        headers={**buyer_headers, "Idempotency-Key": "activity-bid"},
+        json={"amount_paise": 2_500_000},
+    )
+    assert bid.status_code == 201
+    activity = client.get("/v1/me/bids", headers=buyer_headers).json()["items"][0]
+    assert activity["amount_paise"] == 2_500_000
+    assert activity["current_bid_paise"] == 2_500_000
+    assert activity["auction_status"] == "active"
+
+    assert client.post(f"/v1/auctions/{cancelled_auction_id}/cancel", headers=seller_headers).status_code == 200
+    cancelled = client.get("/v1/me/watchlist", headers=buyer_headers).json()["items"][0]
+    assert cancelled["status"] == "cancelled"
+    assert client.delete(watch_url, headers=buyer_headers).json()["watching"] is False
+    assert client.delete(watch_url, headers=buyer_headers).json()["watching"] is False
+    assert client.get("/v1/me/watchlist", headers=buyer_headers).json()["items"] == []
+
+
 def test_auth_normalizes_email_and_rejects_duplicate_account(client):
     user, _ = register(client, "BIDDER@example.com")
     assert user["email"] == "bidder@example.com"
