@@ -1,0 +1,56 @@
+name: crowd-perf
+
+services:
+  perf-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: crowd_perf
+      POSTGRES_USER: crowd_perf
+      POSTGRES_PASSWORD: crowd_perf_only_local
+    ports:
+      - "55432:5432"
+    volumes:
+      - crowd-perf-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crowd_perf -d crowd_perf"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  perf-api:
+    build: .
+    environment:
+      APP_ENV: performance
+      DATABASE_URL: postgresql+psycopg://crowd_perf:crowd_perf_only_local@perf-postgres:5432/crowd_perf
+      JWT_SECRET: crowd_perf_jwt_secret_only_for_local_tests_123456789
+      JWT_ISSUER: crowd-api
+      PAYMENT_WEBHOOK_SECRET: crowd_perf_payment_secret_only_for_local_tests
+      SETTLEMENT_WORKER_ENABLED: "false"
+      OUTBOX_PUBLISHER_ENABLED: "false"
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "18000:8000"
+    depends_on:
+      perf-postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && uvicorn crowd.main:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  perf-worker:
+    build: .
+    environment:
+      APP_ENV: performance
+      DATABASE_URL: postgresql+psycopg://crowd_perf:crowd_perf_only_local@perf-postgres:5432/crowd_perf
+      JWT_SECRET: crowd_perf_jwt_secret_only_for_local_tests_123456789
+      PAYMENT_WEBHOOK_SECRET: crowd_perf_payment_secret_only_for_local_tests
+      SETTLEMENT_WORKER_ENABLED: "true"
+    depends_on:
+      perf-api:
+        condition: service_healthy
+    command: ["python", "-m", "crowd.worker"]
+    restart: unless-stopped
+
+volumes:
+  crowd-perf-postgres:

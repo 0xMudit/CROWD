@@ -16,3 +16,4 @@ web/dist/
 *.tsbuildinfo
 web/.env
 web/.env.local
+performance/results/

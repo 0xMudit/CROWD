@@ -112,6 +112,10 @@ Before a real launch: obtain provider approval for CROWD’s marketplace and sel
 
 CROWD accepts focused pull requests. Start with an open `Feature:` issue, comment before taking it, and submit a small PR that closes the issue. See [CONTRIBUTING.md](CONTRIBUTING.md), the [issue templates](.github/ISSUE_TEMPLATE), and [SECURITY.md](SECURITY.md) for development, review, and reporting guidance.
 
+## Performance testing
+
+Use the isolated PostgreSQL/API stack and bounded auction load runner described in [docs/performance-testing.md](docs/performance-testing.md). It refuses remote targets and keeps generated reports out of Git.
+
 ## Roadmap
 
 The [GitHub issues](https://github.com/0xMudit/CROWD/issues) contain seven epics and the implementation stories beneath them. Begin with the web buyer journey, then move through seller trust, payments, event delivery, mobile, production safety, and the portfolio case study. Contributors can pick an unassigned issue; high-risk provider and privacy changes need a design comment before implementation.
