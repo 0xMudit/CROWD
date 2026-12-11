@@ -132,7 +132,7 @@ function App() {
           <div className="intro-content"><h2>Not another shop.<br /><em>A little more human.</em></h2><div className="intro-side"><p>CROWD is where the things you won't find twice meet the people who know what they're worth. Every bid is a story moving forward.</p><div className={`api-status api-${connection}`} role="status"><span />{connection === 'checking' ? 'Connecting to CROWD' : connection === 'online' ? 'Marketplace API connected' : 'API offline — start the local backend'}</div></div></div>
         </section>
 
-        <AuctionBrowser categories={categories} onSignIn={() => setAuthOpen(true)} />
+        <AuctionBrowser categories={categories} isAuthenticated={user !== null} onSignIn={() => setAuthOpen(true)} />
 
         <section className="categories-section" aria-labelledby="categories-title">
           <div className="section-head"><div><p className="eyebrow">A WORLD OF GOOD THINGS</p><h2 id="categories-title">A little of <em>everything.</em></h2></div><span className="category-count">{categories.length ? `${String(categories.length).padStart(2, '0')} CATEGORIES` : 'COMING INTO FOCUS'}</span></div>
