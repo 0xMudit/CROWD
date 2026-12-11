@@ -1,0 +1,205 @@
+export interface ApiErrorDetail {
+  field?: string;
+  message?: string;
+  type?: string;
+}
+
+export interface ApiErrorBody {
+  error?: {
+    code?: number;
+    message?: string;
+    details?: ApiErrorDetail[];
+  };
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly details?: ApiErrorDetail[]) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export interface User {
+  id: string;
+  email: string;
+  display_name: string;
+  city: string | null;
+  pincode: string | null;
+  is_seller_verified: boolean;
+  created_at: string;
+}
+
+export interface AuthToken {
+  access_token: string;
+  token_type: "bearer";
+  expires_in: number;
+  user_id: string;
+}
+
+export interface RegisterInput {
+  email: string;
+  password: string;
+  display_name: string;
+  phone_e164?: string;
+  city?: string;
+  pincode?: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+export type AuctionStatus = "draft" | "active" | "ended" | "cancelled";
+
+export interface Auction {
+  id: string;
+  seller_id: string;
+  title: string;
+  description: string;
+  category: string;
+  condition: string;
+  image_urls: string[];
+  city: string;
+  pincode: string;
+  starting_price_paise: number;
+  current_bid_paise: number | null;
+  next_minimum_paise: number | null;
+  bid_count: number;
+  status: AuctionStatus;
+  start_at: string;
+  end_at: string;
+  extension_count: number;
+}
+
+export interface AuctionPage {
+  items: Auction[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface BidResult {
+  bid_id: string;
+  auction_id: string;
+  amount_paise: number;
+  next_minimum_paise: number | null;
+  end_at: string;
+  extension_count: number;
+}
+
+export interface BidHistoryItem {
+  amount_paise: number;
+  created_at: string;
+  bidder: string;
+}
+
+export interface UserBid {
+  bid_id: string;
+  auction_id: string;
+  title: string;
+  amount_paise: number;
+  created_at: string;
+}
+
+export interface Order {
+  id: string;
+  auction_id: string;
+  buyer_id: string;
+  seller_id: string;
+  total_paise: number;
+  status: "awaiting_payment" | "paid" | "shipped" | "delivered" | "cancelled" | "refunded";
+  payment_deadline: string;
+  created_at: string | null;
+  shipping: {
+    full_name: string | null;
+    phone_e164: string | null;
+    address: string | null;
+    city: string | null;
+    pincode: string | null;
+  };
+}
+
+export interface Page<T> {
+  items: T[];
+}
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+let accessToken: string | null = null;
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function hasAccessToken(): boolean {
+  return accessToken !== null;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { authenticated?: boolean } = {},
+): Promise<T> {
+  const { authenticated = true, ...init } = options;
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (authenticated && accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiError("CROWD is temporarily unreachable. Check your connection and try again.", 0);
+  }
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
+    if (response.status === 401 && authenticated && accessToken) {
+      setAccessToken(null);
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("crowd:auth-expired"));
+    }
+    throw new ApiError(body.error?.message ?? "The request could not be completed.", response.status, body.error?.details);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export const api = {
+  health: () => request<{ status: string; database?: string }>("/health/ready", { authenticated: false }),
+  register: (input: RegisterInput) =>
+    request<{ id: string; email: string; display_name: string; is_seller_verified: boolean }>(
+      "/v1/auth/register",
+      { method: "POST", body: JSON.stringify(input), authenticated: false },
+    ),
+  login: (input: LoginInput) =>
+    request<AuthToken>("/v1/auth/token", {
+      method: "POST",
+      body: JSON.stringify(input),
+      authenticated: false,
+    }),
+  me: () => request<User>("/v1/me"),
+  categories: () => request<Page<string>>("/v1/categories", { authenticated: false }),
+  auctions: (filters: { q?: string; category?: string; city?: string; page?: number } = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.size ? `?${query.toString()}` : "";
+    return request<AuctionPage>(`/v1/auctions${suffix}`, { authenticated: false });
+  },
+  auction: (id: string) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}`, { authenticated: false }),
+  bidHistory: (id: string) => request<Page<BidHistoryItem>>(`/v1/auctions/${encodeURIComponent(id)}/bids`, { authenticated: false }),
+  placeBid: (id: string, amount_paise: number, idempotencyKey: string) =>
+    request<BidResult>(`/v1/auctions/${encodeURIComponent(id)}/bids`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ amount_paise }),
+    }),
+  addToWatchlist: (id: string) =>
+    request<{ auction_id: string; watching: boolean }>(`/v1/auctions/${encodeURIComponent(id)}/watchlist`, { method: "PUT" }),
+  removeFromWatchlist: (id: string) =>
+    request<{ auction_id: string; watching: boolean }>(`/v1/auctions/${encodeURIComponent(id)}/watchlist`, { method: "DELETE" }),
+  myWatchlist: () => request<Page<Auction>>("/v1/me/watchlist"),
+  myBids: () => request<Page<UserBid>>("/v1/me/bids"),
+  myOrders: () => request<Page<Order>>("/v1/me/orders"),
+};

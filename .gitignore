@@ -10,3 +10,9 @@ venv/
 htmlcov/
 dist/
 build/
+
+node_modules/
+web/dist/
+*.tsbuildinfo
+web/.env
+web/.env.local

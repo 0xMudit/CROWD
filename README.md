@@ -59,3 +59,7 @@ CROWD accepts focused pull requests. Start with an open `Feature:` issue, commen
 ## Roadmap
 
 The [GitHub issues](https://github.com/0xMudit/CROWD/issues) contain seven epics and the implementation stories beneath them. Begin with the web buyer journey, then move through seller trust, payments, event delivery, mobile, production safety, and the portfolio case study. Contributors can pick an unassigned issue; high-risk provider and privacy changes need a design comment before implementation.
+
+## Web client
+
+The React + Vite + TypeScript shell lives in `web/`. Start the API with Docker Compose, then run `cd web`, `npm ci`, and `npm run dev`. Set `VITE_API_BASE_URL` in `web/.env.local` when the API is not at `http://localhost:8000`. The access token stays in memory for the current tab; signing in again is required after a refresh.
