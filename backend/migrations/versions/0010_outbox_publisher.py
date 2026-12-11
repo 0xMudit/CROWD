@@ -1,7 +1,7 @@
 """Add leases, retry scheduling and dead-letter state to outbox events."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy import inspect
 
 revision = "0010_outbox_publisher"
