@@ -20,6 +20,12 @@ Seller KYC uses a provider adapter with OKYC as the initial integration target. 
 
 Non-development environments require an `sk_live` key and otherwise fail readiness. Before handling real applicants, complete vendor and security review, verify contractual retention/deletion, residency and subprocessors, and obtain legal/privacy review for DPDP obligations. Store credentials in a secret manager. These operational approvals and credentials are not part of the portfolio sandbox implementation.
 
+### Seller reputation and review moderation
+
+Public seller profiles expose only display name, city, seller-verification state, delivered-sale count, and approved review aggregates/text. Buyers can submit one rating for a delivered order; submissions remain private until moderation. Reviews are immutable after submission. Authenticated members can report published reviews; three distinct open reports temporarily hide a review. Moderators use the `/v1/moderation/seller-reviews` and `/v1/moderation/seller-review-reports` API routes to approve/reject/hide reviews and resolve/dismiss reports. Review authors are shown publicly only as “Verified buyer.”
+
+The initial moderator bootstrap is the `users.is_moderator` flag, which cannot be set through any public API. An authorized operator must grant it through restricted database administration and record the change in the deployment audit trail. Never share database credentials with contributors; the admin console and full role lifecycle are tracked separately.
+
 ### Account contact verification
 
 New accounts must verify both email and an Indian mobile number before login or any authenticated marketplace action. Codes are single-use, expire after 10 minutes, allow five guesses, and have a one-minute resend cooldown plus per-contact and per-requester rate limits. Registration returns a non-enumerating response; duplicate registration and provider failure use the same response. Delivery runs after the response, and a provider failure is logged by channel only; the user can safely request another code after 60 seconds. Challenge records keep only keyed code/contact/requester digests and are purged 24 hours after creation. In local development, the web signup flow shows the code only when `ALLOW_DEV_VERIFICATION_CODES=true`; production never returns it.
@@ -51,7 +57,7 @@ All demo contact-verification timestamps and Indian phone numbers are fixture va
 - **Money:** integer paise; progressive bid increments are ₹100, ₹500, ₹1,000, and ₹5,000 as price bands rise. Never use floating point.
 - **Auction settlement:** a background worker closes expired auctions and creates at most one order per auction. Near-close bids extend by 2 minutes, at most 3 times. Unpaid winning offers expire and move to the next unclaimed eligible bidder above the reserve.
 - **Reliability:** request idempotency keys for bids; signed, de-duplicated payment webhooks; transactional outbox rows for events; audit trail for sensitive state transitions.
-- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; development demo verification is explicitly non-production.
+- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; ratings are tied to delivered orders and held for moderation.
 - **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
 
 The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. The close/payment-expiry worker runs inside the API process for this single-node milestone; production should run it as a separately deployed worker. PostgreSQL row locks are the correctness boundary; an in-memory lock is never used for bids.
@@ -64,6 +70,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.
 5. The worker settles an ended auction when the reserve is met; the winning bidder gets one order and a 48-hour checkout window.
 6. Set a validated delivery address, request a sandbox payment intent, then exercise the signed webhook. Seller marks paid orders shipped; buyer confirms delivery.
+7. Buyers can rate a seller after delivery. Ratings are public only after moderator approval; review reports temporarily hide a review after three distinct reports.
 
 ## API map
 
@@ -75,6 +82,8 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 - `GET /v1/me/watchlist`, `/v1/me/bids`, `/v1/me/orders`
 - `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/demo-payment-intent`
 - `POST /v1/orders/{id}/mark-shipped`, `POST /v1/orders/{id}/confirm-delivery`
+- `GET /v1/sellers/{id}`, `POST /v1/orders/{id}/seller-review`, `POST /v1/seller-reviews/{id}/reports`
+- `GET /v1/moderation/seller-reviews`, `POST /v1/moderation/seller-reviews/{id}/decision`, `GET /v1/moderation/seller-review-reports`, `POST /v1/moderation/seller-review-reports/{id}/decision`
 - `POST /v1/webhooks/payments` (HMAC-SHA256 over the exact raw body)
 - `POST /v1/webhooks/kyc` (OKYC HMAC-SHA256 over the exact raw body with a five-minute timestamp window)
 - `GET /health/live`, `GET /health/ready`

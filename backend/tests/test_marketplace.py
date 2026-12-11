@@ -12,8 +12,13 @@ from crowd.database import SessionLocal, engine
 from crowd.main import app
 from crowd.models import (
     Auction,
+    AuctionStatus,
     Bid,
     KycProviderEvent,
+    Order,
+    OrderStatus,
+    SellerReview,
+    SellerReviewReport,
     SellerVerification,
     User,
     VerificationChallenge,
@@ -38,7 +43,7 @@ def clean_database():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE kyc_provider_events, seller_verifications, verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE seller_review_reports, seller_reviews, kyc_provider_events, seller_verifications, verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
             )
         )
     settings.allow_dev_verification_codes = True
@@ -79,6 +84,58 @@ def register(client, email, name="Crowd Member"):
     user = client.get("/v1/me", headers=headers)
     assert user.status_code == 200, user.text
     return user.json(), headers
+
+
+def create_delivered_order(client):
+    seller, seller_headers = register(client, "reputation-seller@example.com", "Reputation Seller")
+    buyer, buyer_headers = register(client, "reputation-buyer@example.com", "Reputation Buyer")
+    moderator, moderator_headers = register(client, "reputation-mod@example.com", "Reputation Mod")
+    reporters = [register(client, f"reputation-reporter-{i}@example.com")[1] for i in range(2)]
+    client.post(
+        "/v1/seller/verification/demo",
+        headers=seller_headers,
+        json={"pan": "ABCDE1234F"},
+    )
+    now = now_utc()
+    with SessionLocal.begin() as db:
+        auction = Auction(
+            seller_id=uuid.UUID(seller["id"]),
+            title="Delivered camera",
+            description="A camera used for seller reputation testing.",
+            category="collectibles",
+            condition="good",
+            image_urls=["https://example.com/camera.jpg"],
+            city="Mumbai",
+            pincode="400001",
+            starting_price_paise=100_000,
+            status=AuctionStatus.ENDED,
+            start_at=now - timedelta(days=2),
+            end_at=now - timedelta(days=1),
+        )
+        db.add(auction)
+        db.flush()
+        order = Order(
+            auction_id=auction.id,
+            buyer_id=uuid.UUID(buyer["id"]),
+            seller_id=uuid.UUID(seller["id"]),
+            total_paise=100_000,
+            status=OrderStatus.DELIVERED,
+            payment_deadline=now,
+        )
+        db.add(order)
+        db.flush()
+        order_id = str(order.id)
+        db.get(User, uuid.UUID(moderator["id"])).is_moderator = True
+    return (
+        seller,
+        buyer,
+        moderator,
+        order_id,
+        buyer_headers,
+        moderator_headers,
+        seller_headers,
+        reporters,
+    )
 
 
 def create_auction(client, headers, end_delta=timedelta(hours=2), reserve=None):
@@ -285,6 +342,114 @@ def test_expired_seller_session_can_be_retried(client):
     status = client.get("/v1/seller/verification", headers=headers)
     assert status.status_code == 200
     assert status.json()["status"] == "expired"
+
+
+def test_seller_reputation_requires_delivery_and_moderation_and_hides_reported_reviews(client):
+    (
+        seller,
+        _buyer,
+        _moderator,
+        order_id,
+        buyer_headers,
+        moderator_headers,
+        seller_headers,
+        reporters,
+    ) = create_delivered_order(client)
+    with SessionLocal() as db:
+        assert db.query(SellerReview).count() == 0
+    profile_url = f"/v1/sellers/{seller['id']}"
+    profile = client.get(profile_url)
+    assert profile.status_code == 200
+    assert profile.json()["completed_sales_count"] == 1
+    assert profile.json()["is_seller_verified"] is True
+    assert "email" not in profile.json() and "phone_e164" not in profile.json()
+
+    wrong_buyer = client.post(
+        f"/v1/orders/{order_id}/seller-review",
+        headers=seller_headers,
+        json={"rating": 5, "review_text": "Great seller"},
+    )
+    assert wrong_buyer.status_code == 403
+    with SessionLocal.begin() as db:
+        db.get(Order, uuid.UUID(order_id)).status = OrderStatus.SHIPPED
+    premature = client.post(
+        f"/v1/orders/{order_id}/seller-review",
+        headers=buyer_headers,
+        json={"rating": 4, "review_text": "The package arrived."},
+    )
+    assert premature.status_code == 409
+    with SessionLocal.begin() as db:
+        db.get(Order, uuid.UUID(order_id)).status = OrderStatus.DELIVERED
+    private_contact = client.post(
+        f"/v1/orders/{order_id}/seller-review",
+        headers=buyer_headers,
+        json={"rating": 4, "review_text": "Email me at seller@example.com"},
+    )
+    assert private_contact.status_code == 422
+    submitted = client.post(
+        f"/v1/orders/{order_id}/seller-review",
+        headers=buyer_headers,
+        json={"rating": 5, "review_text": "Careful packaging and quick dispatch."},
+    )
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["status"] == "pending"
+    assert client.get(profile_url).json()["rating_count"] == 0
+    duplicate = client.post(
+        f"/v1/orders/{order_id}/seller-review",
+        headers=buyer_headers,
+        json={"rating": 2, "review_text": "A second rating"},
+    )
+    assert duplicate.status_code == 409
+    assert client.get("/v1/moderation/seller-reviews", headers=buyer_headers).status_code == 403
+
+    queued = client.get("/v1/moderation/seller-reviews", headers=moderator_headers)
+    assert queued.status_code == 200
+    assert len(queued.json()["items"]) == 1
+    review_id = queued.json()["items"][0]["id"]
+    published = client.post(
+        f"/v1/moderation/seller-reviews/{review_id}/decision",
+        headers=moderator_headers,
+        json={"status": "published"},
+    )
+    assert published.status_code == 200
+    public_profile = client.get(profile_url).json()
+    assert public_profile["rating_count"] == 1
+    assert public_profile["average_rating"] == 5.0
+    public_review = public_profile["reviews"][0]
+    assert public_review["reviewer_label"] == "Verified buyer"
+    assert "buyer_id" not in public_review and "order_id" not in public_review
+
+    reporter_headers = [seller_headers, *reporters]
+    for index, headers in enumerate(reporter_headers):
+        report = client.post(
+            f"/v1/seller-reviews/{review_id}/reports",
+            headers=headers,
+            json={"reason_code": "privacy", "details": "Contains inappropriate information."},
+        )
+        assert report.status_code == 201, report.text
+        assert report.json()["review_hidden_for_moderation"] is (index == 2)
+    assert client.get(profile_url).json()["rating_count"] == 0
+    open_reports = client.get(
+        "/v1/moderation/seller-review-reports", headers=moderator_headers
+    ).json()["items"]
+    assert len(open_reports) == 3
+    for report in open_reports:
+        resolved = client.post(
+            f"/v1/moderation/seller-review-reports/{report['id']}/decision",
+            headers=moderator_headers,
+            json={"status": "dismissed"},
+        )
+        assert resolved.status_code == 200
+    restored = client.post(
+        f"/v1/moderation/seller-reviews/{review_id}/decision",
+        headers=moderator_headers,
+        json={"status": "published"},
+    )
+    assert restored.status_code == 200
+    assert client.get(profile_url).json()["rating_count"] == 1
+    with SessionLocal() as db:
+        assert db.query(SellerReview).one().status == "published"
+        assert db.query(SellerReviewReport).count() == 3
 
 
 def test_bid_increments_change_at_documented_price_bands():

@@ -45,6 +45,7 @@ describe('CROWD marketplace accessibility', () => {
     stubDialog();
     vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [auction] });
     vi.spyOn(api, 'myBids').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myOrders').mockResolvedValue({ items: [] });
     render(<BuyerActivity isAuthenticated onSignIn={vi.fn()} onClose={vi.fn()} onOpenAuction={vi.fn()} />);
     await screen.findByText('Vintage camera');
     await expectAccessible();

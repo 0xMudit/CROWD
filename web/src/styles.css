@@ -304,6 +304,12 @@ h1 em, h2 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400;
 .auction-detail-info > .eyebrow { color: #77786e; text-transform: capitalize; }
 .auction-detail-info h2 { margin: 15px 0 9px; font-size: clamp(32px, 4vw, 47px); line-height: 1; letter-spacing: -.07em; }
 .auction-detail-seller { color: #72746a; font-size: 11px; }.auction-detail-seller strong { color: var(--ink); }
+.auction-detail-seller button { margin-left: 7px; border: 0; border-bottom: 1px solid #949587; padding: 0 0 2px; color: var(--ink); background: transparent; font-size: 9px; cursor: pointer; }
+.seller-public-profile { margin: 13px 0 16px; border: 1px solid #e1dfd3; padding: 14px; background: #f7f6f0; font-size: 10px; }
+.seller-public-profile > p { margin: 8px 0; color: #72746a; }
+.seller-public-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }.seller-public-heading strong { font-size: 13px; }.seller-public-heading span { color: #426037; font-size: 8px; font-weight: 700; }
+.seller-public-profile ul { display: grid; gap: 9px; margin: 10px 0 0; padding: 0; list-style: none; }.seller-public-profile li { display: grid; gap: 4px; border-top: 1px solid #e0ded2; padding-top: 8px; }.seller-public-profile li > span { color: #84631f; letter-spacing: .06em; }.seller-public-profile li strong { font-size: 10px; }.seller-public-profile li small { color: #77786e; font-size: 9px; line-height: 1.5; }
+.seller-review-report { display: flex; align-items: end; gap: 8px; }.seller-review-report label { display: grid; gap: 3px; color: #77786e; font-size: 8px; }.seller-review-report select { border: 1px solid #d4d2c6; padding: 4px; background: white; font-size: 9px; }.seller-review-report button { border: 0; padding: 5px 7px; color: var(--ink); background: #e9e7dd; font-size: 8px; cursor: pointer; }
 .auction-detail-price { display: grid; gap: 5px; margin-top: 27px; border-block: 1px solid #deddd3; padding: 17px 0; }
 .auction-detail-price span:first-child, .auction-detail-end > span { color: #85867c; font-size: 8px; letter-spacing: .14em; }
 .auction-detail-price strong { font-size: 32px; letter-spacing: -.06em; }.auction-detail-price span:last-child { color: #73756a; font-size: 9px; }

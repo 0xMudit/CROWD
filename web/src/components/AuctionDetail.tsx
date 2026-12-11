@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, type Auction, type BidHistoryItem } from '../lib/api';
+import { api, ApiError, type Auction, type BidHistoryItem, type SellerProfile } from '../lib/api';
 
 function money(paise: number | null | undefined): string {
   if (paise == null) return 'No bids yet';
@@ -31,6 +31,13 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingBid, setPendingBid] = useState<{ amountPaise: number; key: string } | null>(null);
+  const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [reportingReviewId, setReportingReviewId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('other');
+  const [reportNotice, setReportNotice] = useState('');
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -62,6 +69,25 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
     } finally { setBusy(false); }
   }
 
+  async function showSellerProfile() {
+    setProfileOpen((open) => !open);
+    if (sellerProfile || profileBusy || !auction) return;
+    setProfileBusy(true); setProfileError('');
+    try { setSellerProfile(await api.sellerProfile(auction.seller_id)); }
+    catch (reason) { setProfileError(reason instanceof ApiError ? reason.message : 'Seller profile could not be loaded.'); }
+    finally { setProfileBusy(false); }
+  }
+
+  async function submitReviewReport(reviewId: string) {
+    if (!isAuthenticated) { onSignIn(); return; }
+    setProfileError(''); setReportNotice('');
+    try {
+      const result = await api.reportSellerReview(reviewId, reportReason, '');
+      setReportNotice(result.review_hidden_for_moderation ? 'This review is hidden while moderators review the reports.' : 'Review sent to moderators.');
+      setReportingReviewId(null);
+    } catch (reason) { setProfileError(reason instanceof ApiError ? reason.message : 'The report could not be sent.'); }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBidError(''); setNotice('');
     if (!isAuthenticated) { onSignIn(); return; }
@@ -90,7 +116,13 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
         <div className="auction-detail-info">
           <p className="eyebrow">{auction.category.replaceAll('_', ' ')} · {auction.condition.replaceAll('_', ' ')}</p>
           <h2 id="auction-detail-title">{auction.title}</h2>
-          <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'}</p>
+          <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'} <button type="button" onClick={() => void showSellerProfile()} aria-expanded={profileOpen}>Seller profile</button></p>
+          {profileOpen && <section className="seller-public-profile" aria-label="Seller profile">
+            {profileBusy && <p role="status">Loading seller profile…</p>}
+            {profileError && <p role="alert">{profileError}</p>}
+            {reportNotice && <p role="status">{reportNotice}</p>}
+            {sellerProfile && <><div className="seller-public-heading"><strong>{sellerProfile.display_name}</strong><span>{sellerProfile.is_seller_verified ? 'Verified seller' : 'Seller'} · {sellerProfile.city || 'India'}</span></div><p>{sellerProfile.completed_sales_count} completed {sellerProfile.completed_sales_count === 1 ? 'sale' : 'sales'} · {sellerProfile.average_rating == null ? 'No ratings yet' : `${sellerProfile.average_rating.toFixed(1)} / 5`} ({sellerProfile.rating_count} {sellerProfile.rating_count === 1 ? 'rating' : 'ratings'})</p>{sellerProfile.reviews.length ? <ul>{sellerProfile.reviews.map((review) => <li key={review.id}><span aria-label={`${review.rating} out of 5 stars`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><strong>{review.auction_title}</strong><small>{review.review_text || 'Rating only'} · {review.reviewer_label}</small>{isAuthenticated && <div className="seller-review-report">{reportingReviewId === review.id ? <><label htmlFor={`review-report-${review.id}`}>Report reason<select id={`review-report-${review.id}`} value={reportReason} onChange={(event) => setReportReason(event.target.value)}><option value="fraud">Fraud</option><option value="abuse">Abuse</option><option value="privacy">Private information</option><option value="irrelevant">Not relevant</option><option value="other">Other</option></select></label><button type="button" onClick={() => void submitReviewReport(review.id)}>Send report</button></> : <button type="button" onClick={() => setReportingReviewId(review.id)}>Report review</button>}</div>}</li>)}</ul> : <p>No approved reviews yet.</p>}</>}
+          </section>}
           <button className="detail-watch-button" aria-pressed={isWatching} disabled={watchBusy} onClick={onToggleWatch}>{watchBusy ? 'Updating saved items…' : isWatching ? '♥ Saved to your watchlist' : '♡ Save this auction'}</button>
           <div className="auction-detail-price"><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING PRICE'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong><span>{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div>
           <p className={`reserve-status reserve-${auction.reserve_status ?? 'unknown'}`}>{reserveText}</p>
