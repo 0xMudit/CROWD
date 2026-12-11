@@ -19,7 +19,7 @@ function amountToPaise(value: string): number | null {
   return Number.isSafeInteger(paise) && paise > 0 && paise <= 2_000_000_000 ? paise : null;
 }
 
-export default function AuctionDetail({ id, isAuthenticated, onSignIn, onClose }: { id: string; isAuthenticated: boolean; onSignIn: () => void; onClose: () => void }) {
+export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBusy, onToggleWatch, onSignIn, onClose }: { id: string; isAuthenticated: boolean; isWatching: boolean; watchBusy: boolean; onToggleWatch: () => void; onSignIn: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [auction, setAuction] = useState<Auction | null>(null);
   const [bids, setBids] = useState<BidHistoryItem[]>([]);
@@ -91,6 +91,7 @@ export default function AuctionDetail({ id, isAuthenticated, onSignIn, onClose }
           <p className="eyebrow">{auction.category.replaceAll('_', ' ')} · {auction.condition.replaceAll('_', ' ')}</p>
           <h2 id="auction-detail-title">{auction.title}</h2>
           <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'}</p>
+          <button className="detail-watch-button" aria-pressed={isWatching} disabled={watchBusy} onClick={onToggleWatch}>{watchBusy ? 'Updating saved items…' : isWatching ? '♥ Saved to your watchlist' : '♡ Save this auction'}</button>
           <div className="auction-detail-price"><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING PRICE'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong><span>{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div>
           <p className={`reserve-status reserve-${auction.reserve_status ?? 'unknown'}`} aria-label="Reserve status">{reserveText}</p>
           <div className="auction-detail-end"><span>AUCTION ENDS</span><strong>{time(auction.end_at)}</strong><small>The auction server decides when bidding closes.</small></div>

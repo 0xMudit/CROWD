@@ -56,6 +56,10 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [watchIds, setWatchIds] = useState<string[]>([]);
+  const [watchBusy, setWatchBusy] = useState<string[]>([]);
+  const [watchLoading, setWatchLoading] = useState(false);
+  const [watchError, setWatchError] = useState('');
   const [selectedAuctionId, setSelectedAuctionId] = useState(() => new URLSearchParams(window.location.search).get('auction'));
 
   useEffect(() => {
@@ -77,6 +81,20 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [filters]);
+
+  useEffect(() => {
+    if (!isAuthenticated) { setWatchIds([]); setWatchLoading(false); return; }
+    let current = true;
+    setWatchLoading(true);
+    const sync = () => { api.myWatchlist().then((result) => { if (current) setWatchIds(result.items.map((item) => item.id)); }).catch(() => { if (current) setWatchIds([]); }).finally(() => { if (current) setWatchLoading(false); }); };
+    const changed = (event: Event) => {
+      const detail = (event as CustomEvent<{ auctionId: string; watching: boolean }>).detail;
+      if (!detail) return;
+      setWatchIds((ids) => detail.watching ? [...new Set([...ids, detail.auctionId])] : ids.filter((id) => id !== detail.auctionId));
+    };
+    sync(); window.addEventListener('crowd:watchlist-changed', changed);
+    return () => { current = false; window.removeEventListener('crowd:watchlist-changed', changed); };
+  }, [isAuthenticated]);
 
   function update(next: Partial<Filters>) {
     setFilters((previous) => {
@@ -106,6 +124,19 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
     setSelectedAuctionId(null);
   }
 
+  async function toggleWatch(id: string) {
+    if (!isAuthenticated) { onSignIn(); return; }
+    if (watchBusy.includes(id)) return;
+    const watching = watchIds.includes(id);
+    setWatchBusy((ids) => [...ids, id]); setWatchError('');
+    try {
+      if (watching) await api.removeFromWatchlist(id); else await api.addToWatchlist(id);
+      setWatchIds((ids) => watching ? ids.filter((value) => value !== id) : [...new Set([...ids, id])]);
+      window.dispatchEvent(new CustomEvent('crowd:watchlist-changed', { detail: { auctionId: id, watching: !watching } }));
+    } catch (reason) { setWatchError(reason instanceof ApiError ? reason.message : 'Saved items could not be updated. Try again.'); }
+    finally { setWatchBusy((ids) => ids.filter((value) => value !== id)); }
+  }
+
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
     <section className="auction-browser" aria-labelledby="auctions-title">
@@ -126,6 +157,7 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
         <button className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}>Everything</button>
         {categories.map((category) => <button key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}>{category.replaceAll('_', ' ')}</button>)}
       </div>
+      {watchError && <p className="form-message form-error" role="alert">{watchError}</p>}
       {error && <div className="auction-message auction-error" role="alert"><p>{error}</p><button onClick={() => update({})}>Try again</button></div>}
       {loading && <div className="auction-grid" aria-label="Loading auctions" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div className="auction-skeleton" key={index}><div/><span/><span/></div>)}</div>}
       {!loading && !error && items.length > 0 && <div className="auction-grid" aria-live="polite">{items.map((auction) => <article className="auction-card" key={auction.id}>
@@ -134,11 +166,11 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
           {auction.image_urls[0] && <img src={auction.image_urls[0]} alt={auction.title} loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
           <span className="auction-category">{auction.category.replaceAll('_', ' ')}</span>
         </div>
-        <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><button onClick={() => openAuction(auction.id)}>View & bid <span aria-hidden="true">↗</span></button></div></div>
+        <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><div><button className="save-auction-button" aria-pressed={watchIds.includes(auction.id)} disabled={watchLoading || watchBusy.includes(auction.id)} onClick={() => void toggleWatch(auction.id)}>{watchIds.includes(auction.id) ? '♥ Saved' : '♡ Save'}</button><button onClick={() => openAuction(auction.id)}>View & bid <span aria-hidden="true">↗</span></button></div></div></div>
       </article>)}</div>}
       {!loading && !error && items.length === 0 && <div className="auction-message"><span aria-hidden="true">✳</span><h3>No live auctions found.</h3><p>Try another search or category. New finds land here as sellers list them.</p>{(filters.q || filters.city || filters.category || filters.ending) && <button onClick={() => { setSearchDraft(''); setCityDraft(''); update({ q: '', city: '', category: '', ending: '', page: 1 }); }}>Clear filters</button>}</div>}
       {!loading && !error && pages > 1 && <nav className="auction-pagination" aria-label="Auction pages"><button disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 })}>← Previous</button><span>Page {filters.page} of {pages}</span><button disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 })}>Next →</button></nav>}
-      {selectedAuctionId && <AuctionDetail id={selectedAuctionId} isAuthenticated={isAuthenticated} onSignIn={onSignIn} onClose={closeAuction} />}
+      {selectedAuctionId && <AuctionDetail id={selectedAuctionId} isAuthenticated={isAuthenticated} isWatching={watchIds.includes(selectedAuctionId)} watchBusy={watchLoading || watchBusy.includes(selectedAuctionId)} onToggleWatch={() => void toggleWatch(selectedAuctionId)} onSignIn={onSignIn} onClose={closeAuction} />}
     </section>
   );
 }

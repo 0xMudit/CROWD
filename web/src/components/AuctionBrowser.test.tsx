@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api, type Auction } from '../lib/api';
 import AuctionBrowser from './AuctionBrowser';
+import BuyerActivity from './BuyerActivity';
 
 const sample: Auction = {
   id: 'auction-1', seller_id: 'seller-1', title: 'Vintage radio', description: 'A restored radio', category: 'collectibles', condition: 'good', image_urls: [], city: 'Pune', pincode: '411001',
@@ -16,6 +17,7 @@ describe('AuctionBrowser', () => {
     vi.spyOn(api, 'auctions').mockResolvedValue(page);
     vi.spyOn(api, 'auction').mockResolvedValue(sample);
     vi.spyOn(api, 'bidHistory').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [] });
     const onSignIn = vi.fn();
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
     render(<AuctionBrowser categories={['collectibles']} isAuthenticated={false} onSignIn={onSignIn} />);
@@ -34,6 +36,7 @@ describe('AuctionBrowser', () => {
     vi.spyOn(api, 'auctions').mockResolvedValue(page);
     vi.spyOn(api, 'auction').mockResolvedValue(sample);
     vi.spyOn(api, 'bidHistory').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [] });
     const placeBid = vi.spyOn(api, 'placeBid').mockRejectedValueOnce(new ApiError('offline', 0)).mockResolvedValueOnce({ bid_id: 'bid-1', auction_id: sample.id, amount_paise: 2500000, next_minimum_paise: null, end_at: sample.end_at, extension_count: 0, replayed: true });
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
     vi.spyOn(crypto, 'randomUUID').mockReturnValue('11111111-1111-4111-8111-111111111111');
@@ -47,6 +50,34 @@ describe('AuctionBrowser', () => {
     await screen.findByText(/Your earlier bid was already recorded/);
     expect(placeBid).toHaveBeenNthCalledWith(1, sample.id, 2500000, '11111111-1111-4111-8111-111111111111');
     expect(placeBid).toHaveBeenNthCalledWith(2, sample.id, 2500000, '11111111-1111-4111-8111-111111111111');
+  });
+
+  it('adds and removes watchlist items only after API confirmation', async () => {
+    vi.spyOn(api, 'auctions').mockResolvedValue(page);
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [] });
+    const add = vi.spyOn(api, 'addToWatchlist').mockResolvedValue({ auction_id: sample.id, watching: true });
+    const remove = vi.spyOn(api, 'removeFromWatchlist').mockResolvedValue({ auction_id: sample.id, watching: false });
+    render(<AuctionBrowser categories={['collectibles']} isAuthenticated onSignIn={vi.fn()} />);
+
+    await screen.findByText('Vintage radio');
+    fireEvent.click(screen.getByRole('button', { name: '♡ Save' }));
+    await screen.findByRole('button', { name: '♥ Saved' });
+    expect(add).toHaveBeenCalledWith(sample.id);
+    fireEvent.click(screen.getByRole('button', { name: '♥ Saved' }));
+    await screen.findByRole('button', { name: '♡ Save' });
+    expect(remove).toHaveBeenCalledWith(sample.id);
+  });
+
+  it('shows cancelled saved auctions and the latest bid with auction state', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [{ ...sample, status: 'cancelled' }] });
+    vi.spyOn(api, 'myBids').mockResolvedValue({ items: [{ bid_id: 'bid-1', auction_id: sample.id, title: sample.title, amount_paise: 2_600_000, created_at: '2026-12-10T10:00:00Z', auction_status: 'cancelled', current_bid_paise: 2_600_000, end_at: sample.end_at }] });
+    render(<BuyerActivity isAuthenticated onSignIn={vi.fn()} onClose={vi.fn()} onOpenAuction={vi.fn()} />);
+
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Your bids/ }));
+    expect(await screen.findByText(/Your bid ₹26,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Current ₹26,000/)).toBeInTheDocument();
   });
 
   it('applies search and category filters, resets page, and updates shareable URL', async () => {
