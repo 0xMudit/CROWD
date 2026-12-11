@@ -3,8 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from crowd.database import engine
+from crowd.config import settings
+from crowd.database import SessionLocal, engine
 from crowd.main import app
+from crowd.models import Auction, Bid, User
+from crowd.seed_demo import DEMO_PASSWORD, seed_demo_data
 from crowd.services import bid_increment_paise
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -72,6 +75,29 @@ def test_bid_increments_change_at_documented_price_bands():
     assert bid_increment_paise(9_999_999) == 50_000
     assert bid_increment_paise(10_000_000) == 100_000
     assert bid_increment_paise(100_000_000) == 500_000
+
+
+def test_demo_seed_is_repeatable_and_production_guarded(client, monkeypatch):
+    register(client, "unrelated@example.com", "Unrelated member")
+    with SessionLocal.begin() as db:
+        seed_demo_data(db)
+    with SessionLocal.begin() as db:
+        seed_demo_data(db)
+
+    with SessionLocal() as db:
+        assert db.query(User).count() == 4
+        assert db.query(Auction).count() == 6
+        assert db.query(Bid).count() == 7
+
+    login = client.post(
+        "/v1/auth/token",
+        json={"email": "buyer@crowd.example.com", "password": DEMO_PASSWORD},
+    )
+    assert login.status_code == 200, login.text
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    with SessionLocal.begin() as db, pytest.raises(RuntimeError, match="development"):
+        seed_demo_data(db)
 
 
 def test_auction_detail_exposes_seller_and_reserve_status_without_reserve_price(client):

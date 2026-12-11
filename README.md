@@ -14,6 +14,24 @@ For local Python development, create a virtual environment, install `pip install
 
 > The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. The payment intent is a sandbox instruction only. No real payment is captured.
 
+### Seed the local marketplace demo
+
+After PostgreSQL is running and migrations have been applied, seed a repeatable set of Indian demo accounts and auctions:
+
+```sh
+python -m crowd.seed_demo
+```
+
+Run it from the repository root after `pip install -e '.[dev]'` and `alembic upgrade head`. The seed command refuses to run unless `APP_ENV=development`. It upserts only its fixed demo users and auction IDs and recreates bids for those auctions; it leaves other records alone. Sample login for the web app and API:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Seller | `seller@crowd.example.com` | `CrowdDemo!2026` |
+| Buyer | `buyer@crowd.example.com` | `CrowdDemo!2026` |
+| Buyer | `buyer2@crowd.example.com` | `CrowdDemo!2026` |
+
+The seller is marked verified only in this local development fixture. Never reuse these credentials in a deployed environment. To reset the local database completely, stop Compose and remove its local volume with `docker compose down -v`, then start PostgreSQL again, run `alembic upgrade head`, and rerun the seed command. **Removing the volume permanently deletes all data in that local CROWD database.**
+
 ## Architecture
 
 - **API:** FastAPI modular monolith, synchronous SQLAlchemy sessions, explicit versioned JSON routes.
