@@ -147,7 +147,11 @@ def close_due_auctions(db: Session, limit: int = 100) -> int:
                 auction_id=auction.id,
                 buyer_id=auction.leading_bidder_id,
                 seller_id=auction.seller_id,
-                total_paise=auction.current_bid_paise,
+                item_price_paise=auction.current_bid_paise,
+                shipping_paise=auction.shipping_paise,
+                platform_fee_paise=0,
+                tax_paise=0,
+                total_paise=auction.current_bid_paise + auction.shipping_paise,
                 status=OrderStatus.AWAITING_PAYMENT,
                 payment_deadline=now + timedelta(hours=48),
             )
@@ -186,7 +190,13 @@ def expire_unpaid_orders(db: Session, limit: int = 100) -> int:
         if next_bid:
             order.buyer_id = next_bid.bidder_id
             db.add(OrderClaim(order_id=order.id, user_id=next_bid.bidder_id))
-            order.total_paise = next_bid.amount_paise
+            order.item_price_paise = next_bid.amount_paise
+            order.total_paise = (
+                order.item_price_paise
+                + order.shipping_paise
+                + order.platform_fee_paise
+                + order.tax_paise
+            )
             order.payment_deadline = now + timedelta(hours=48)
             order.shipping_name = order.shipping_phone_e164 = order.shipping_address = None
             order.shipping_city = order.shipping_pincode = None

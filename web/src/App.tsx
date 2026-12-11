@@ -4,6 +4,7 @@ import AuctionBrowser from './components/AuctionBrowser';
 import BuyerActivity from './components/BuyerActivity';
 import SellerListingWizard from './components/SellerListingWizard';
 import SellerDashboard from './components/SellerDashboard';
+import CheckoutSummary from './components/CheckoutSummary';
 import './styles.css';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
@@ -141,6 +142,7 @@ function App() {
   const [sellerWizardOpen, setSellerWizardOpen] = useState(false);
   const [sellerWizardAfterLogin, setSellerWizardAfterLogin] = useState(false);
   const [sellerDashboardOpen, setSellerDashboardOpen] = useState(false);
+  const [checkoutOrderId, setCheckoutOrderId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<import('./lib/api').Auction | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -233,7 +235,8 @@ function App() {
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
       <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</button></nav>
       {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
-      {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} />}
+      {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} onCheckout={(orderId) => { setActivityOpen(false); setCheckoutOrderId(orderId); }} />}
+      {checkoutOrderId && <CheckoutSummary orderId={checkoutOrderId} onClose={() => setCheckoutOrderId(null)} />}
       {sellerDashboardOpen && user && <SellerDashboard sellerId={user.id} onClose={() => setSellerDashboardOpen(false)} onEditDraft={(draft) => { setEditingDraft(draft); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} onCreateListing={() => { setEditingDraft(null); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} />}
       {sellerWizardOpen && user && <SellerListingWizard ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} sellerKycMode={user.seller_kyc_mode} existingDraft={editingDraft} onClose={() => { setSellerWizardOpen(false); setEditingDraft(null); }} />}
     </div>

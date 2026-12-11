@@ -198,6 +198,7 @@ def auction_json(a: Auction) -> dict:
         "city": a.city,
         "pincode": a.pincode,
         "starting_price_paise": a.starting_price_paise,
+        "shipping_paise": a.shipping_paise,
         "current_bid_paise": a.current_bid_paise,
         "next_minimum_paise": next_bid_paise(a),
         "status": a.status.value,
@@ -215,6 +216,14 @@ def order_json(o: Order) -> dict:
         "buyer_id": str(o.buyer_id),
         "seller_id": str(o.seller_id),
         "total_paise": o.total_paise,
+        "price_breakdown": {
+            "item_price_paise": o.item_price_paise,
+            "shipping_paise": o.shipping_paise,
+            "platform_fee_paise": o.platform_fee_paise,
+            "tax_paise": o.tax_paise,
+            "total_paise": o.total_paise,
+            "currency": "INR",
+        },
         "status": o.status.value,
         "shipping": {
             "full_name": o.shipping_name,
@@ -657,6 +666,7 @@ def create_auction(
         city=data.city,
         pincode=data.pincode,
         starting_price_paise=data.starting_price_paise,
+        shipping_paise=data.shipping_paise,
         reserve_price_paise=data.reserve_price_paise,
         status=AuctionStatus.DRAFT,
         start_at=data.start_at,
@@ -704,6 +714,7 @@ def update_auction(
             "city",
             "pincode",
             "starting_price_paise",
+            "shipping_paise",
             "reserve_price_paise",
             "start_at",
             "end_at",
@@ -1282,6 +1293,47 @@ def set_shipping(
     )
     db.commit()
     return order_json(order)
+
+
+@app.get("/v1/orders/{order_id}/checkout-summary", tags=["orders"])
+def checkout_summary(
+    order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the current buyer can view checkout")
+    payable = order.status == OrderStatus.AWAITING_PAYMENT and order.payment_deadline > now_utc()
+    missing = []
+    if not order.shipping_name:
+        missing.append("full_name")
+    if not order.shipping_phone_e164:
+        missing.append("phone_e164")
+    if not order.shipping_address:
+        missing.append("address")
+    if not order.shipping_city:
+        missing.append("city")
+    if not order.shipping_pincode:
+        missing.append("pincode")
+    return {
+        "order_id": str(order.id),
+        "currency": "INR",
+        "breakdown": {
+            "item_price_paise": order.item_price_paise,
+            "shipping_paise": order.shipping_paise,
+            "platform_fee_paise": order.platform_fee_paise,
+            "tax_paise": order.tax_paise,
+            "total_paise": order.total_paise,
+        },
+        "shipping": order_json(order)["shipping"],
+        "missing_shipping_fields": missing,
+        "checkout_eligible": payable and not missing and order.total_paise >= 100,
+        "payment_deadline": order.payment_deadline.isoformat(),
+        "pricing_policy": "seller_flat_shipping_v1_no_platform_fee_tax_unconfigured",
+    }
 
 
 @app.get("/v1/orders/{order_id}", tags=["orders"])
