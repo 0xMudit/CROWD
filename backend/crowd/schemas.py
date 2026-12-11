@@ -131,6 +131,7 @@ class AuctionCreate(BaseModel):
     city: str = Field(min_length=2, max_length=80)
     pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
     starting_price_paise: int = Field(gt=0, le=2_000_000_000)
+    shipping_paise: int = Field(default=0, ge=0, le=10_000_000)
     reserve_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
     start_at: datetime | None = None
     end_at: datetime
@@ -180,6 +181,7 @@ class AuctionPatch(BaseModel):
     city: str | None = Field(default=None, min_length=2, max_length=80)
     pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
     starting_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    shipping_paise: int | None = Field(default=None, ge=0, le=10_000_000)
     reserve_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
     start_at: datetime | None = None
     end_at: datetime | None = None
@@ -248,6 +250,7 @@ class AuctionOutput(BaseModel):
     city: str
     pincode: str
     starting_price_paise: int
+    shipping_paise: int
     current_bid_paise: int | None
     status: str
     start_at: datetime

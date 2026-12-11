@@ -45,7 +45,7 @@ Rules: prices are exact integer paise; the first accepted bid may equal the star
 
 `draft -> active -> ended` is the normal path; `draft -> cancelled` and `active -> cancelled` are allowed only when there are no bids. An active auction is closed once by the worker. When a reserve exists and is not met, the auction ends without an order. Otherwise one unique order is created for the leader with a 48-hour payment deadline. If an unpaid offer expires, the order is offered to the next unclaimed bidder at or above reserve. The same order row is reassigned; a claim table prevents repeatedly offering it to a bidder who already timed out. If no eligible bidder remains, the order is cancelled.
 
-Order transitions are `awaiting_payment -> paid -> shipped -> delivered`; a completed full refund or lost chargeback ends in `refunded`. Each hosted checkout attempt snapshots the buyer and payment deadline, and gets a deterministic Cashfree order ID. A signed Cashfree event is identified by the provider idempotency key and raw-body SHA-256; only the hash and normalized payment/refund/dispute evidence are stored. A duplicate event with an altered body creates a reconciliation anomaly. Payment success must match the snapshot, order, exact INR amounts, provider payment time, and a delivery address. Late captures and mismatches never silently fulfil the order. Failed attempts may be retried with a new provider order ID. Moderator-only APIs expose a redacted reconciliation queue, resolve anomalies, and issue idempotent refunds up to the captured balance. Refunds stay reserved until terminal provider confirmation; open disputes block shipment and delivery confirmation.
+Order transitions are `awaiting_payment -> paid -> shipped -> delivered`; a completed full refund or lost chargeback ends in `refunded`. Checkout stores an integer-paise breakdown for winning item price, seller-flat shipping, platform fee, tax, and total. The current pilot policy charges seller-configured flat shipping (up to ₹100,000), adds no CROWD platform fee, and leaves tax at zero/unconfigured; this is a prototype policy and must be replaced after seller/tax classification and legal review before production. The buyer summary endpoint is private and reports missing address fields and eligibility. The payment intent uses the persisted order total; browser-submitted amounts are never accepted. Order rollover changes the item price and recalculates the total while preserving the seller's shipping amount.
 
 ## Data and trust boundaries
 
@@ -56,6 +56,8 @@ Order transitions are `awaiting_payment -> paid -> shipped -> delivered`; a comp
 | `bids` | bid service only | positive paise; append-only history |
 | `idempotency_records` | API | actor + operation + key unique; hash binds the payload |
 | `orders` | settlement worker | one order per auction; positive total; explicit deadline |
+| `auctions.shipping_paise` | seller while draft | flat INR amount, bounded to keep order totals in PostgreSQL integer range |
+| `orders` price fields | auction close and rollover services | item + shipping + platform fee + tax equals stored payable total in paise |
 | `order_claims` | settlement worker | each bidder gets one checkout opportunity |
 | `payment_intents` | Cashfree adapter | buyer/deadline snapshot and ordered attempt per CROWD order; server total and INR; hosted session only |
 | `payment_events` | signed provider webhook | provider event ID unique; body hash and normalized provider references, no raw webhook body |

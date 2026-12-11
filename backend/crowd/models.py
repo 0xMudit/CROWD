@@ -125,6 +125,10 @@ class Auction(Base):
     __table_args__ = (
         CheckConstraint("starting_price_paise > 0", name="ck_auction_start_positive"),
         CheckConstraint(
+            "shipping_paise >= 0 AND shipping_paise <= 10000000",
+            name="ck_auction_shipping_nonnegative",
+        ),
+        CheckConstraint(
             "reserve_price_paise IS NULL OR reserve_price_paise >= starting_price_paise",
             name="ck_auction_reserve",
         ),
@@ -151,6 +155,7 @@ class Auction(Base):
     city: Mapped[str] = mapped_column(String(80), index=True)
     pincode: Mapped[str] = mapped_column(String(6))
     starting_price_paise: Mapped[int] = mapped_column(Integer)
+    shipping_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     reserve_price_paise: Mapped[int | None] = mapped_column(Integer)
     current_bid_paise: Mapped[int | None] = mapped_column(Integer)
     leading_bidder_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -203,12 +208,23 @@ class Order(Base):
     __table_args__ = (
         UniqueConstraint("auction_id", name="uq_order_auction"),
         CheckConstraint("total_paise > 0", name="ck_order_total_positive"),
+        CheckConstraint(
+            "item_price_paise > 0 AND shipping_paise >= 0 AND platform_fee_paise >= 0 AND tax_paise >= 0 AND total_paise = item_price_paise + shipping_paise + platform_fee_paise + tax_paise",
+            name="ck_order_price_breakdown",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     auction_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("auctions.id", ondelete="RESTRICT"))
     buyer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     seller_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     total_paise: Mapped[int] = mapped_column(Integer)
+    item_price_paise: Mapped[int] = mapped_column(
+        Integer,
+        default=lambda context: context.get_current_parameters()["total_paise"],
+    )
+    shipping_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    platform_fee_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tax_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[OrderStatus] = mapped_column(
         Enum(OrderStatus), default=OrderStatus.AWAITING_PAYMENT
     )

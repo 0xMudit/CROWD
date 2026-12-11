@@ -958,6 +958,9 @@ def test_due_auction_creates_one_order_and_rolls_over_unpaid_winners(client):
     first, first_headers = register(client, "first@example.com", "First")
     second, second_headers = register(client, "second@example.com", "Second")
     auction_id = create_auction(client, seller_headers)
+    with SessionLocal() as db:
+        db.get(Auction, uuid.UUID(auction_id)).shipping_paise = 50000
+        db.commit()
     first_bid = client.post(
         f"/v1/auctions/{auction_id}/bids",
         headers={**first_headers, "Idempotency-Key": "first-bid"},
@@ -978,11 +981,56 @@ def test_due_auction_creates_one_order_and_rolls_over_unpaid_winners(client):
         assert close_due_auctions(db) == 0
         order = db.query(Order).filter_by(auction_id=auction.id).one()
         assert order.buyer_id == uuid.UUID(second["id"])
+        assert order.item_price_paise == 2550000
+        assert order.shipping_paise == 50000
+        assert order.total_paise == 2600000
+        order_id = order.id
+    no_address = client.get(f"/v1/orders/{order_id}/checkout-summary", headers=second_headers)
+    assert no_address.status_code == 200
+    assert no_address.json()["checkout_eligible"] is False
+    assert no_address.json()["missing_shipping_fields"] == [
+        "full_name",
+        "phone_e164",
+        "address",
+        "city",
+        "pincode",
+    ]
+    shipping = client.put(
+        f"/v1/orders/{order_id}/shipping",
+        headers=second_headers,
+        json={
+            "full_name": "Second Buyer",
+            "phone_e164": "+919876543210",
+            "address": "14 Market Road, Apt 3",
+            "city": "Mumbai",
+            "pincode": "400001",
+        },
+    )
+    assert shipping.status_code == 200
+    summary = client.get(f"/v1/orders/{order_id}/checkout-summary", headers=second_headers)
+    assert summary.status_code == 200 and summary.json()["checkout_eligible"] is True
+    assert summary.json()["breakdown"] == {
+        "item_price_paise": 2550000,
+        "shipping_paise": 50000,
+        "platform_fee_paise": 0,
+        "tax_paise": 0,
+        "total_paise": 2600000,
+    }
+    assert summary.json()["currency"] == "INR"
+    assert (
+        client.get(f"/v1/orders/{order_id}/checkout-summary", headers=first_headers).status_code
+        == 403
+    )
+    with SessionLocal() as db:
+        order = db.get(Order, order_id)
         order.payment_deadline = now_utc() - timedelta(seconds=1)
         db.commit()
         assert expire_unpaid_orders(db) == 1
         db.refresh(order)
         assert order.buyer_id == uuid.UUID(first["id"])
+        assert order.item_price_paise == 2500000
+        assert order.shipping_paise == 50000
+        assert order.total_paise == 2550000
         order.payment_deadline = now_utc() - timedelta(seconds=1)
         db.commit()
         assert expire_unpaid_orders(db) == 1

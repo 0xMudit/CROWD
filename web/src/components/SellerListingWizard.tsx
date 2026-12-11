@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, ApiError, type Auction, type AuctionDraftInput } from '../lib/api';
 
-type Fields = { title: string; description: string; category: string; condition: string; imageUrls: string; city: string; pincode: string; startingPrice: string; reservePrice: string; startAt: string; endAt: string };
+type Fields = { title: string; description: string; category: string; condition: string; imageUrls: string; city: string; pincode: string; startingPrice: string; reservePrice: string; shippingPrice: string; startAt: string; endAt: string };
 type Stage = 'form' | 'preview' | 'published';
 const CONDITIONS = [{ value: 'new', label: 'New' }, { value: 'like_new', label: 'Like new' }, { value: 'good', label: 'Good' }, { value: 'fair', label: 'Fair' }, { value: 'collectible', label: 'Collectible' }];
-const FIELD_IDS: Record<keyof Fields, string> = { title: 'listing-title', description: 'listing-description', category: 'listing-category', condition: 'listing-condition', imageUrls: 'listing-images', city: 'listing-city', pincode: 'listing-pincode', startingPrice: 'listing-start-price', reservePrice: 'listing-reserve-price', startAt: 'listing-start', endAt: 'listing-end' };
-const FIELD_LABELS: Record<keyof Fields, string> = { title: 'Title', description: 'Description', category: 'Category', condition: 'Condition', imageUrls: 'Image links', city: 'City', pincode: 'PIN code', startingPrice: 'Starting price', reservePrice: 'Reserve price', startAt: 'Start time', endAt: 'End time' };
+const FIELD_IDS: Record<keyof Fields, string> = { title: 'listing-title', description: 'listing-description', category: 'listing-category', condition: 'listing-condition', imageUrls: 'listing-images', city: 'listing-city', pincode: 'listing-pincode', startingPrice: 'listing-start-price', reservePrice: 'listing-reserve-price', shippingPrice: 'listing-shipping-price', startAt: 'listing-start', endAt: 'listing-end' };
+const FIELD_LABELS: Record<keyof Fields, string> = { title: 'Title', description: 'Description', category: 'Category', condition: 'Condition', imageUrls: 'Image links', city: 'City', pincode: 'PIN code', startingPrice: 'Starting price', reservePrice: 'Reserve price', shippingPrice: 'Shipping price', startAt: 'Start time', endAt: 'End time' };
 
 function localDateTime(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -15,7 +15,7 @@ function localDateTime(date: Date): string {
 function blankFields(category: string): Fields {
   const start = new Date(Date.now() + 60 * 60 * 1000);
   const end = new Date(start.getTime() + 48 * 60 * 60 * 1000);
-  return { title: '', description: '', category, condition: 'good', imageUrls: '', city: '', pincode: '', startingPrice: '', reservePrice: '', startAt: localDateTime(start), endAt: localDateTime(end) };
+  return { title: '', description: '', category, condition: 'good', imageUrls: '', city: '', pincode: '', startingPrice: '', reservePrice: '', shippingPrice: '0.00', startAt: localDateTime(start), endAt: localDateTime(end) };
 }
 
 function fieldsFromAuction(auction: Auction): Fields {
@@ -28,6 +28,7 @@ function fieldsFromAuction(auction: Auction): Fields {
     imageUrls: auction.image_urls.join('\n'), city: auction.city, pincode: auction.pincode,
     startingPrice: (auction.starting_price_paise / 100).toFixed(2),
     reservePrice: auction.reserve_price_paise == null ? '' : (auction.reserve_price_paise / 100).toFixed(2),
+    shippingPrice: ((auction.shipping_paise ?? 0) / 100).toFixed(2),
     startAt: asLocal(auction.start_at), endAt: asLocal(auction.end_at),
   };
 }
@@ -48,6 +49,13 @@ function rupeesToPaise(value: string): number | null {
   return Number.isSafeInteger(paise) && paise > 0 && paise <= 2_000_000_000 ? paise : null;
 }
 
+function rupeesToPaiseIncludingZero(value: string): number | null {
+  if (!/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [rupees, decimals = ''] = value.trim().split('.');
+  const paise = Number(rupees) * 100 + Number(decimals.padEnd(2, '0'));
+  return Number.isSafeInteger(paise) && paise >= 0 && paise <= 10_000_000 ? paise : null;
+}
+
 function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   if (fields.title.trim().length < 5 || fields.title.trim().length > 140) errors.title = 'Use 5–140 characters.';
@@ -64,6 +72,8 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
   const reserve = fields.reservePrice.trim() ? rupeesToPaise(fields.reservePrice) : null;
   if (fields.reservePrice.trim() && reserve === null) errors.reservePrice = 'Enter a valid reserve price or leave it blank.';
   if (starting !== null && reserve !== null && reserve < starting) errors.reservePrice = 'Reserve must be equal to or above the starting price.';
+  const shipping = rupeesToPaiseIncludingZero(fields.shippingPrice);
+  if (shipping === null) errors.shippingPrice = 'Enter shipping from ₹0 to ₹1,00,000, with at most two decimals.';
   const start = new Date(fields.startAt);
   const end = new Date(fields.endAt);
   if (!fields.startAt || Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) errors.startAt = 'Choose a future start time.';
@@ -75,7 +85,7 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
   if (Object.keys(errors).length) return { payload: null, errors };
   return { payload: {
     title: fields.title.trim(), description: fields.description.trim(), category: fields.category, condition: fields.condition,
-    image_urls: imageUrls, city: fields.city.trim(), pincode: fields.pincode, starting_price_paise: starting!,
+    image_urls: imageUrls, city: fields.city.trim(), pincode: fields.pincode, starting_price_paise: starting!, shipping_paise: shipping!,
     ...(reserve === null ? {} : { reserve_price_paise: reserve }), start_at: start.toISOString(), end_at: end.toISOString(),
   }, errors };
 }
@@ -149,7 +159,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
     } catch (reason) {
       if (reason instanceof ApiError) {
         const next: Record<string, string> = {};
-        const fieldNames: Record<string, string> = { image_urls: 'imageUrls', starting_price_paise: 'startingPrice', reserve_price_paise: 'reservePrice', start_at: 'startAt', end_at: 'endAt' };
+        const fieldNames: Record<string, string> = { image_urls: 'imageUrls', starting_price_paise: 'startingPrice', reserve_price_paise: 'reservePrice', shipping_paise: 'shippingPrice', start_at: 'startAt', end_at: 'endAt' };
         for (const detail of reason.details ?? []) if (detail.field) next[fieldNames[detail.field] ?? detail.field] = detail.message ?? 'Please review this field.';
         setErrors(next); setMessage(Object.keys(next).length ? '' : reason.message);
       } else setMessage('The draft could not be saved. Your entries are still here; try again.');
@@ -165,6 +175,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
   }
 
   const imageUrls = fields.imageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const shippingPreviewPaise = rupeesToPaiseIncludingZero(fields.shippingPrice) ?? 0;
   const field = (name: keyof Fields) => errors[name] && <small id={`seller-error-${name}`} className="seller-field-error">{errors[name]}</small>;
   const fieldProps = (name: keyof Fields) => errors[name] ? { 'aria-invalid': true as const, 'aria-describedby': `seller-error-${name}` } : {};
   return (
@@ -185,6 +196,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
           <label htmlFor="listing-pincode">PIN code<input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</label>
           <label htmlFor="listing-start-price">Starting price (₹)<input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</label>
           <label htmlFor="listing-reserve-price">Reserve (optional, ₹)<input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" {...fieldProps('reservePrice')} />{field('reservePrice')}</label>
+          <label htmlFor="listing-shipping-price">Flat shipping (₹)<input id="listing-shipping-price" name="shippingPrice" inputMode="decimal" value={fields.shippingPrice} onChange={change} placeholder="0.00" {...fieldProps('shippingPrice')} /><small>Paid by the winning buyer. Pilot limit ₹1,00,000.</small>{field('shippingPrice')}</label>
           <label htmlFor="listing-start">Starts at<input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} {...fieldProps('startAt')} />{field('startAt')}</label>
           <label htmlFor="listing-end">Ends at<input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} {...fieldProps('endAt')} />{field('endAt')}</label>
         </div>
@@ -192,7 +204,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
       </form>}
       {stage === 'preview' && <div className="seller-preview">
         <div className="seller-preview-image">{imageUrls[0] ? <img src={imageUrls[0]} alt="Listing preview" /> : <span>C✳</span>}</div>
-        <div className="seller-preview-copy"><p className="eyebrow">{fields.category.replaceAll('_', ' ')} · {fields.condition.replaceAll('_', ' ')}</p><h3>{fields.title}</h3><p>{fields.description}</p><p>{fields.city}, {fields.pincode}</p><strong>{formatMoney(rupeesToPaise(fields.startingPrice) ?? 0)} starting</strong>{fields.reservePrice && <small>Reserve price stays private from bidders.</small>}<p>Starts {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.startAt))} · Ends {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.endAt))}</p></div>
+        <div className="seller-preview-copy"><p className="eyebrow">{fields.category.replaceAll('_', ' ')} · {fields.condition.replaceAll('_', ' ')}</p><h3>{fields.title}</h3><p>{fields.description}</p><p>{fields.city}, {fields.pincode}</p><strong>{formatMoney(rupeesToPaise(fields.startingPrice) ?? 0)} starting</strong><p>Buyer shipping: {formatMoney(shippingPreviewPaise)}</p>{fields.reservePrice && <small>Reserve price stays private from bidders.</small>}<p>Starts {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.startAt))} · Ends {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.endAt))}</p></div>
         <div className="seller-wizard-actions"><button className="button button-light" onClick={() => { setStage('form'); setNotice(''); }}>Edit draft</button><button className="button button-dark" disabled={busy || !verified} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish auction'} <span aria-hidden="true">↗</span></button></div>
       </div>}
       {stage === 'published' && <div className="seller-published"><span>✳</span><p>Your auction is live on CROWD. You can view it from the marketplace.</p><button className="button button-dark" onClick={onClose}>Done</button></div>}

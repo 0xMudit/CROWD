@@ -79,6 +79,7 @@ export interface AuctionDraftInput {
   city: string;
   pincode: string;
   starting_price_paise: number;
+  shipping_paise?: number;
   reserve_price_paise?: number;
   start_at: string;
   end_at: string;
@@ -97,6 +98,7 @@ export interface Auction {
   city: string;
   pincode: string;
   starting_price_paise: number;
+  shipping_paise?: number;
   current_bid_paise: number | null;
   next_minimum_paise: number | null;
   bid_count: number;
@@ -149,6 +151,7 @@ export interface Order {
   buyer_id: string;
   seller_id: string;
   total_paise: number;
+  price_breakdown?: { item_price_paise: number; shipping_paise: number; platform_fee_paise: number; tax_paise: number; total_paise: number; currency: string };
   status: "awaiting_payment" | "paid" | "shipped" | "delivered" | "cancelled" | "refunded";
   is_buyer?: boolean;
   review_submitted?: boolean;
@@ -161,6 +164,17 @@ export interface Order {
     city: string | null;
     pincode: string | null;
   };
+}
+
+export interface CheckoutSummary {
+  order_id: string;
+  currency: string;
+  breakdown: { item_price_paise: number; shipping_paise: number; platform_fee_paise: number; tax_paise: number; total_paise: number };
+  shipping: Order['shipping'];
+  missing_shipping_fields: string[];
+  checkout_eligible: boolean;
+  payment_deadline: string;
+  pricing_policy: string;
 }
 
 export interface SellerReview {
@@ -290,6 +304,9 @@ export const api = {
   myWatchlist: () => request<Page<Auction>>("/v1/me/watchlist"),
   myBids: () => request<Page<UserBid>>("/v1/me/bids"),
   myOrders: () => request<Page<Order>>("/v1/me/orders"),
+  checkoutSummary: (id: string) => request<CheckoutSummary>(`/v1/orders/${encodeURIComponent(id)}/checkout-summary`),
+  saveShipping: (id: string, shipping: { full_name: string; phone_e164: string; address: string; city: string; pincode: string }) =>
+    request<Order>(`/v1/orders/${encodeURIComponent(id)}/shipping`, { method: "PUT", body: JSON.stringify(shipping) }),
   markShipped: (id: string, trackingCode: string) => {
     const query = new URLSearchParams({ tracking_code: trackingCode.trim() });
     return request<Order>(`/v1/orders/${encodeURIComponent(id)}/mark-shipped?${query.toString()}`, { method: "POST" });
