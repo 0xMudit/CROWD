@@ -11,7 +11,7 @@ from sqlalchemy import select
 from crowd.config import settings
 from crowd.database import SessionLocal
 from crowd.models import WorkerHeartbeat, now_utc
-from crowd.services import close_due_auctions, expire_unpaid_orders
+from crowd.services import close_due_auctions, expire_unpaid_orders, queue_ending_soon_events
 from crowd.verification import purge_retained_challenges
 
 logger = logging.getLogger(__name__)
@@ -22,8 +22,9 @@ def settlement_tick(batch_size: int) -> int:
     with SessionLocal() as db:
         closed = close_due_auctions(db, limit=batch_size)
         expired = expire_unpaid_orders(db, limit=batch_size)
+        ending_soon = queue_ending_soon_events(db, limit=batch_size)
         pruned = purge_retained_challenges(db)
-        return closed + expired + pruned
+        return closed + expired + ending_soon + pruned
 
 
 def record_heartbeat(worker_name: str, *, processed: int = 0, failed: bool = False) -> None:

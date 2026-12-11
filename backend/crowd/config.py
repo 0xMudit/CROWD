@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     aws_sms_origination_identity: str | None = None
     aws_india_entity_id: str | None = None
     aws_india_template_id: str | None = None
+    aws_sns_ios_platform_arn: str | None = None
+    aws_sns_android_platform_arn: str | None = None
+    notification_max_attempts: int = Field(default=8, ge=1, le=100)
+    notification_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    notification_max_backoff_seconds: int = Field(default=3600, ge=1, le=86400)
+    notification_worker_poll_seconds: int = Field(default=5, ge=1, le=3600)
+    notification_delivery_batch_size: int = Field(default=50, ge=1, le=100)
     seller_kyc_provider: str = "okyc"
     okyc_api_base_url: str = "https://api.okyc.stream"
     okyc_secret_key: str | None = None
