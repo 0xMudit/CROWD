@@ -51,6 +51,17 @@ describe('CROWD API client', () => {
     });
   });
 
+  it('maps standard FastAPI validation errors to field errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: [{ loc: ['body', 'image_urls', 0], msg: 'Image URLs must use HTTPS', type: 'value_error' }] }), { status: 422 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.register({ email: 'bad', password: 'password-password', display_name: 'A Buyer' })).rejects.toMatchObject({
+      message: 'Review the highlighted fields and try again.',
+      status: 422,
+      details: [{ field: 'image_urls', message: 'Image URLs must use HTTPS', type: 'value_error' }],
+    });
+  });
+
   it('clears the tab token and signals the app on an expired session', async () => {
     setAccessToken('expired-token');
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 401, message: 'Invalid or expired access token' } }), { status: 401 }));
