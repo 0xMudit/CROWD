@@ -89,6 +89,39 @@ class DemoSellerVerification(BaseModel):
     pan: str = Field(pattern=r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 
 
+class SellerReviewInput(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    review_text: str = Field(default="", max_length=1000)
+
+    @field_validator("review_text")
+    @classmethod
+    def protect_contact_data(cls, value: str) -> str:
+        value = value.strip()
+        if re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", value) or re.search(
+            r"(?:\+91[ -]?)?[6-9]\d{9}", value
+        ):
+            raise ValueError("Do not include personal email addresses or phone numbers in reviews")
+        return value
+
+
+class SellerReviewReportInput(BaseModel):
+    reason_code: Literal["fraud", "abuse", "privacy", "irrelevant", "other"]
+    details: str = Field(default="", max_length=300)
+
+    @field_validator("details")
+    @classmethod
+    def trim_details(cls, value: str) -> str:
+        return value.strip()
+
+
+class SellerReviewDecisionInput(BaseModel):
+    status: Literal["published", "hidden", "rejected"]
+
+
+class SellerReviewReportDecisionInput(BaseModel):
+    status: Literal["resolved", "dismissed"]
+
+
 class AuctionCreate(BaseModel):
     title: str = Field(min_length=5, max_length=140)
     description: str = Field(min_length=20, max_length=5000)

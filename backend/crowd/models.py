@@ -53,6 +53,7 @@ class User(Base):
     pincode: Mapped[str | None] = mapped_column(String(6))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_seller_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_moderator: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -218,6 +219,63 @@ class Order(Base):
     shipping_pincode: Mapped[str | None] = mapped_column(String(6))
     payment_deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SellerReview(Base):
+    __tablename__ = "seller_reviews"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_seller_review_order"),
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_seller_review_rating"),
+        CheckConstraint(
+            "status IN ('pending', 'published', 'hidden', 'rejected')",
+            name="ck_seller_review_status",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    seller_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    buyer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    rating: Mapped[int] = mapped_column(Integer)
+    review_text: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    moderated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moderator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class SellerReviewReport(Base):
+    __tablename__ = "seller_review_reports"
+    __table_args__ = (
+        UniqueConstraint("review_id", "reporter_id", name="uq_seller_review_report_reporter"),
+        CheckConstraint(
+            "status IN ('open', 'resolved', 'dismissed')", name="ck_seller_review_report_status"
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    review_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("seller_reviews.id", ondelete="CASCADE"), index=True
+    )
+    reporter_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    reason_code: Mapped[str] = mapped_column(String(24))
+    details: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moderator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
 
 
 class PaymentEvent(Base):

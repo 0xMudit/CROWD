@@ -150,6 +150,8 @@ export interface Order {
   seller_id: string;
   total_paise: number;
   status: "awaiting_payment" | "paid" | "shipped" | "delivered" | "cancelled" | "refunded";
+  is_buyer?: boolean;
+  review_submitted?: boolean;
   payment_deadline: string;
   created_at: string | null;
   shipping: {
@@ -159,6 +161,26 @@ export interface Order {
     city: string | null;
     pincode: string | null;
   };
+}
+
+export interface SellerReview {
+  id: string;
+  auction_title: string;
+  rating: number;
+  review_text: string;
+  created_at: string;
+  reviewer_label: 'Verified buyer';
+}
+
+export interface SellerProfile {
+  seller_id: string;
+  display_name: string;
+  city: string | null;
+  is_seller_verified: boolean;
+  completed_sales_count: number;
+  rating_count: number;
+  average_rating: number | null;
+  reviews: SellerReview[];
 }
 
 export interface Page<T> {
@@ -229,6 +251,9 @@ export const api = {
   verifySellerDemo: (pan: string) => request<{ is_seller_verified: boolean; notice: string }>('/v1/seller/verification/demo', { method: 'POST', body: JSON.stringify({ pan }) }),
   startSellerVerification: () => request<{ status: string; session_url?: string; is_seller_verified?: boolean }>('/v1/seller/verification/session', { method: 'POST' }),
   sellerVerification: () => request<{ status: string; is_seller_verified: boolean; reason_code: string | null }>('/v1/seller/verification'),
+  sellerProfile: (id: string) => request<SellerProfile>(`/v1/sellers/${encodeURIComponent(id)}`, { authenticated: false }),
+  submitSellerReview: (orderId: string, rating: number, review_text: string) => request<{ id: string; status: string; message: string }>(`/v1/orders/${encodeURIComponent(orderId)}/seller-review`, { method: 'POST', body: JSON.stringify({ rating, review_text }) }),
+  reportSellerReview: (reviewId: string, reason_code: string, details: string) => request<{ id: string; status: string; review_hidden_for_moderation: boolean }>(`/v1/seller-reviews/${encodeURIComponent(reviewId)}/reports`, { method: 'POST', body: JSON.stringify({ reason_code, details }) }),
   createAuction: (input: AuctionDraftInput) => request<Auction>('/v1/auctions', { method: 'POST', body: JSON.stringify(input) }),
   updateAuction: (id: string, input: AuctionDraftInput) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   publishAuction: (id: string) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}/publish`, { method: 'POST' }),

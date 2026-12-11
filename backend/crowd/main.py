@@ -38,6 +38,8 @@ from crowd.models import (
     OrderStatus,
     OutboxEvent,
     PaymentEvent,
+    SellerReview,
+    SellerReviewReport,
     SellerVerification,
     User,
     VerificationChallenge,
@@ -51,6 +53,10 @@ from crowd.schemas import (
     DemoSellerVerification,
     LoginInput,
     RegisterInput,
+    SellerReviewDecisionInput,
+    SellerReviewInput,
+    SellerReviewReportDecisionInput,
+    SellerReviewReportInput,
     ShippingInput,
     TokenOutput,
     VerificationInput,
@@ -153,6 +159,11 @@ def get_user(db: Session, user_id: uuid.UUID) -> User:
     if not user:
         raise HTTPException(404, "User not found")
     return user
+
+
+def require_moderator(user: User) -> None:
+    if not user.is_moderator:
+        raise HTTPException(403, "Moderator access required")
 
 
 def auction_json(a: Auction) -> dict:
@@ -942,7 +953,298 @@ def my_orders(db: Session = Depends(get_db), user: User = Depends(current_user))
         .order_by(Order.created_at.desc())
         .limit(100)
     ).all()
-    return {"items": [order_json(o) for o in rows]}
+    reviewed = (
+        set(
+            db.scalars(
+                select(SellerReview.order_id).where(
+                    SellerReview.buyer_id == user.id,
+                    SellerReview.order_id.in_([order.id for order in rows]),
+                )
+            ).all()
+        )
+        if rows
+        else set()
+    )
+    items = []
+    for order in rows:
+        item = order_json(order)
+        item["is_buyer"] = order.buyer_id == user.id
+        item["review_submitted"] = order.id in reviewed
+        items.append(item)
+    return {"items": items}
+
+
+@app.get("/v1/sellers/{seller_id}", tags=["seller"])
+def public_seller_profile(seller_id: uuid.UUID, db: Session = Depends(get_db)):
+    seller = db.get(User, seller_id)
+    if not seller or not seller.is_active:
+        raise HTTPException(404, "Seller not found")
+    completed_sales = (
+        db.scalar(
+            select(func.count())
+            .select_from(Order)
+            .where(Order.seller_id == seller.id, Order.status == OrderStatus.DELIVERED)
+        )
+        or 0
+    )
+    count, average = db.execute(
+        select(func.count(SellerReview.id), func.avg(SellerReview.rating)).where(
+            SellerReview.seller_id == seller.id, SellerReview.status == "published"
+        )
+    ).one()
+    review_rows = db.execute(
+        select(SellerReview, Auction.title)
+        .join(Order, SellerReview.order_id == Order.id)
+        .join(Auction, Order.auction_id == Auction.id)
+        .where(SellerReview.seller_id == seller.id, SellerReview.status == "published")
+        .order_by(SellerReview.created_at.desc(), SellerReview.id.desc())
+        .limit(20)
+    ).all()
+    return {
+        "seller_id": str(seller.id),
+        "display_name": seller.display_name,
+        "city": seller.city,
+        "is_seller_verified": seller.is_seller_verified,
+        "completed_sales_count": completed_sales,
+        "rating_count": count,
+        "average_rating": round(float(average), 1) if average is not None else None,
+        "reviews": [
+            {
+                "id": str(review.id),
+                "auction_title": title,
+                "rating": review.rating,
+                "review_text": review.review_text,
+                "created_at": review.created_at.isoformat(),
+                "reviewer_label": "Verified buyer",
+            }
+            for review, title in review_rows
+        ],
+    }
+
+
+@app.post("/v1/orders/{order_id}/seller-review", status_code=201, tags=["seller"])
+def create_seller_review(
+    order_id: uuid.UUID,
+    data: SellerReviewInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the buyer can review this order")
+    if order.status != OrderStatus.DELIVERED:
+        raise HTTPException(409, "A delivered order is required to review a seller")
+    if order.seller_id == user.id:
+        raise HTTPException(409, "You cannot review your own seller account")
+    if db.scalar(select(SellerReview.id).where(SellerReview.order_id == order.id)):
+        raise HTTPException(409, "A review was already submitted for this order")
+    review = SellerReview(
+        order_id=order.id,
+        seller_id=order.seller_id,
+        buyer_id=user.id,
+        rating=data.rating,
+        review_text=data.review_text,
+        status="pending",
+    )
+    db.add(review)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "A review was already submitted for this order") from None
+    return {
+        "id": str(review.id),
+        "status": review.status,
+        "message": "Review submitted for moderation",
+    }
+
+
+@app.post("/v1/seller-reviews/{review_id}/reports", status_code=201, tags=["seller"])
+def report_seller_review(
+    review_id: uuid.UUID,
+    data: SellerReviewReportInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    review = db.scalar(select(SellerReview).where(SellerReview.id == review_id).with_for_update())
+    if not review or review.status != "published":
+        raise HTTPException(404, "Published review not found")
+    if review.buyer_id == user.id:
+        raise HTTPException(403, "You cannot report your own review")
+    report = SellerReviewReport(
+        review_id=review.id,
+        reporter_id=user.id,
+        reason_code=data.reason_code,
+        details=data.details,
+        status="open",
+    )
+    db.add(report)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "You have already reported this review") from None
+    open_reports = (
+        db.scalar(
+            select(func.count())
+            .select_from(SellerReviewReport)
+            .where(
+                SellerReviewReport.review_id == review.id,
+                SellerReviewReport.status == "open",
+            )
+        )
+        or 0
+    )
+    if open_reports >= 3:
+        review.status = "hidden"
+    db.commit()
+    return {
+        "id": str(report.id),
+        "status": report.status,
+        "review_hidden_for_moderation": review.status == "hidden",
+    }
+
+
+@app.get("/v1/moderation/seller-reviews", tags=["moderation"])
+def moderation_seller_reviews(
+    status: str = Query(default="pending", pattern="^(pending|published|hidden|rejected)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    rows = db.scalars(
+        select(SellerReview)
+        .where(SellerReview.status == status)
+        .order_by(SellerReview.created_at.asc(), SellerReview.id.asc())
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(review.id),
+                "order_id": str(review.order_id),
+                "seller_id": str(review.seller_id),
+                "buyer_id": str(review.buyer_id),
+                "rating": review.rating,
+                "review_text": review.review_text,
+                "status": review.status,
+                "open_report_count": db.scalar(
+                    select(func.count())
+                    .select_from(SellerReviewReport)
+                    .where(
+                        SellerReviewReport.review_id == review.id,
+                        SellerReviewReport.status == "open",
+                    )
+                )
+                or 0,
+            }
+            for review in rows
+        ]
+    }
+
+
+@app.post("/v1/moderation/seller-reviews/{review_id}/decision", tags=["moderation"])
+def decide_seller_review(
+    review_id: uuid.UUID,
+    data: SellerReviewDecisionInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    review = db.scalar(select(SellerReview).where(SellerReview.id == review_id).with_for_update())
+    if not review:
+        raise HTTPException(404, "Review not found")
+    if data.status == "published":
+        open_reports = (
+            db.scalar(
+                select(func.count())
+                .select_from(SellerReviewReport)
+                .where(
+                    SellerReviewReport.review_id == review.id,
+                    SellerReviewReport.status == "open",
+                )
+            )
+            or 0
+        )
+        if open_reports:
+            raise HTTPException(409, "Resolve open reports before republishing this review")
+    review.status = data.status
+    review.moderator_id = user.id
+    review.moderated_at = now_utc()
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="seller_review.moderated",
+            entity_type="seller_review",
+            entity_id=review.id,
+            metadata_json={"status": data.status},
+        )
+    )
+    db.commit()
+    return {"id": str(review.id), "status": review.status}
+
+
+@app.get("/v1/moderation/seller-review-reports", tags=["moderation"])
+def moderation_seller_review_reports(
+    status: str = Query(default="open", pattern="^(open|resolved|dismissed)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    rows = db.scalars(
+        select(SellerReviewReport)
+        .where(SellerReviewReport.status == status)
+        .order_by(SellerReviewReport.created_at.asc(), SellerReviewReport.id.asc())
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(report.id),
+                "review_id": str(report.review_id),
+                "reporter_id": str(report.reporter_id),
+                "reason_code": report.reason_code,
+                "details": report.details,
+                "status": report.status,
+            }
+            for report in rows
+        ]
+    }
+
+
+@app.post("/v1/moderation/seller-review-reports/{report_id}/decision", tags=["moderation"])
+def decide_seller_review_report(
+    report_id: uuid.UUID,
+    data: SellerReviewReportDecisionInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    report = db.scalar(
+        select(SellerReviewReport).where(SellerReviewReport.id == report_id).with_for_update()
+    )
+    if not report:
+        raise HTTPException(404, "Report not found")
+    if report.status != "open":
+        raise HTTPException(409, "Report has already been reviewed")
+    report.status = data.status
+    report.moderator_id = user.id
+    report.resolved_at = now_utc()
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="seller_review.report_moderated",
+            entity_type="seller_review_report",
+            entity_id=report.id,
+            metadata_json={"status": data.status},
+        )
+    )
+    db.commit()
+    return {"id": str(report.id), "status": report.status}
 
 
 @app.put("/v1/orders/{order_id}/shipping", tags=["orders"])

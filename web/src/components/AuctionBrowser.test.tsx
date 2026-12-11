@@ -32,6 +32,32 @@ describe('AuctionBrowser', () => {
     expect(onSignIn).toHaveBeenCalledOnce();
   });
 
+  it('shows only public seller signals and lets a buyer report an approved review', async () => {
+    vi.spyOn(api, 'auctions').mockResolvedValue(page);
+    vi.spyOn(api, 'auction').mockResolvedValue(sample);
+    vi.spyOn(api, 'bidHistory').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'sellerProfile').mockResolvedValue({
+      seller_id: 'seller-1', display_name: 'Radio seller', city: 'Pune', is_seller_verified: true,
+      completed_sales_count: 4, rating_count: 1, average_rating: 5,
+      reviews: [{ id: 'review-1', auction_title: 'Vintage camera', rating: 5, review_text: 'Careful packaging.', created_at: '2026-12-10T10:00:00Z', reviewer_label: 'Verified buyer' }],
+    });
+    const report = vi.spyOn(api, 'reportSellerReview').mockResolvedValue({ id: 'report-1', status: 'open', review_hidden_for_moderation: false });
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
+    render(<AuctionBrowser categories={['collectibles']} isAuthenticated onSignIn={vi.fn()} />);
+
+    await screen.findByText('Vintage radio');
+    fireEvent.click(screen.getByRole('button', { name: /view & bid/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Seller profile' }));
+    expect(await screen.findByText(/4 completed sales/)).toBeInTheDocument();
+    expect(screen.getByText(/Careful packaging\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Report review' }));
+    fireEvent.change(screen.getByLabelText('Report reason'), { target: { value: 'privacy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await screen.findByText('Review sent to moderators.');
+    expect(report).toHaveBeenCalledWith('review-1', 'privacy', '');
+  });
+
   it('retries a network-uncertain bid with the same key and reports a replay', async () => {
     vi.spyOn(api, 'auctions').mockResolvedValue(page);
     vi.spyOn(api, 'auction').mockResolvedValue(sample);
@@ -72,12 +98,34 @@ describe('AuctionBrowser', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
     vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [{ ...sample, status: 'cancelled' }] });
     vi.spyOn(api, 'myBids').mockResolvedValue({ items: [{ bid_id: 'bid-1', auction_id: sample.id, title: sample.title, amount_paise: 2_600_000, created_at: '2026-12-10T10:00:00Z', auction_status: 'cancelled', current_bid_paise: 2_600_000, end_at: sample.end_at }] });
+    vi.spyOn(api, 'myOrders').mockResolvedValue({ items: [] });
     render(<BuyerActivity isAuthenticated onSignIn={vi.fn()} onClose={vi.fn()} onOpenAuction={vi.fn()} />);
 
     expect(await screen.findByText('Cancelled')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Your bids/ }));
     expect(await screen.findByText(/Your bid ₹26,000/)).toBeInTheDocument();
     expect(screen.getByText(/Current ₹26,000/)).toBeInTheDocument();
+  });
+
+  it('submits a seller rating only through the delivered order activity', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
+    vi.spyOn(api, 'myWatchlist').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myBids').mockResolvedValue({ items: [] });
+    vi.spyOn(api, 'myOrders').mockResolvedValue({ items: [{
+      id: 'order-12345678', auction_id: sample.id, buyer_id: 'buyer-1', seller_id: 'seller-1', total_paise: 2500000,
+      status: 'delivered', payment_deadline: sample.end_at, created_at: sample.end_at,
+      is_buyer: true, review_submitted: false,
+      shipping: { full_name: 'Buyer', phone_e164: null, address: null, city: null, pincode: null },
+    }] });
+    const submit = vi.spyOn(api, 'submitSellerReview').mockResolvedValue({ id: 'review-1', status: 'pending', message: 'Review submitted for moderation' });
+    render(<BuyerActivity isAuthenticated onSignIn={vi.fn()} onClose={vi.fn()} onOpenAuction={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /orders/i }));
+    fireEvent.change(screen.getByLabelText('Seller rating'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('Review (optional)'), { target: { value: 'Arrived safely.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit rating' }));
+    await screen.findByText('Rating submitted for moderation.');
+    expect(submit).toHaveBeenCalledWith('order-12345678', 4, 'Arrived safely.');
   });
 
   it('applies search and category filters, resets page, and updates shareable URL', async () => {
