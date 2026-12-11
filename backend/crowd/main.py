@@ -281,6 +281,53 @@ def settlement_worker_health(db: Session = Depends(get_db)):
     }
 
 
+@app.get("/health/outbox", tags=["operations"])
+def outbox_health(db: Session = Depends(get_db)):
+    pending = db.scalar(
+        select(func.count())
+        .select_from(OutboxEvent)
+        .where(OutboxEvent.published_at.is_(None), OutboxEvent.dead_lettered_at.is_(None))
+    )
+    dead_lettered = db.scalar(
+        select(func.count())
+        .select_from(OutboxEvent)
+        .where(OutboxEvent.dead_lettered_at.is_not(None))
+    )
+    heartbeats = db.scalars(
+        select(WorkerHeartbeat)
+        .where(WorkerHeartbeat.worker_name.like("outbox-%"))
+        .order_by(WorkerHeartbeat.last_tick_at.desc())
+        .limit(10)
+    ).all()
+    stale_after = max(30, settings.outbox_publisher_poll_seconds * 4)
+    now = now_utc()
+    workers = []
+    for heartbeat in heartbeats:
+        tick = heartbeat.last_tick_at
+        if tick.tzinfo is None:
+            tick = tick.replace(tzinfo=UTC)
+        age = max(0, int((now - tick).total_seconds()))
+        workers.append(
+            {
+                "worker": heartbeat.worker_name,
+                "healthy": age <= stale_after and heartbeat.consecutive_failures == 0,
+                "last_tick_at": heartbeat.last_tick_at,
+                "last_success_at": heartbeat.last_success_at,
+                "age_seconds": age,
+                "consecutive_failures": heartbeat.consecutive_failures,
+                "last_error_code": heartbeat.last_error_code,
+            }
+        )
+    healthy = any(worker["healthy"] for worker in workers)
+    return {
+        "status": "healthy" if healthy else "unhealthy",
+        "publisher_enabled": settings.run_outbox_publisher and bool(settings.outbox_sqs_queue_url),
+        "pending_count": pending or 0,
+        "dead_letter_count": dead_lettered or 0,
+        "workers": workers,
+    }
+
+
 def start_contact_verification(
     db: Session,
     user: User,
@@ -1195,6 +1242,35 @@ def moderation_seller_reviews(
                 or 0,
             }
             for review in rows
+        ]
+    }
+
+
+@app.get("/v1/moderation/outbox/dead-letters", tags=["moderation"])
+def moderation_outbox_dead_letters(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    rows = db.scalars(
+        select(OutboxEvent)
+        .where(OutboxEvent.dead_lettered_at.is_not(None))
+        .order_by(OutboxEvent.dead_lettered_at.asc(), OutboxEvent.id.asc())
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(event.id),
+                "topic": event.topic,
+                "aggregate_id": str(event.aggregate_id),
+                "attempt_count": event.attempt_count,
+                "last_error_code": event.last_error_code,
+                "dead_lettered_at": event.dead_lettered_at,
+                "created_at": event.created_at,
+            }
+            for event in rows
         ]
     }
 
