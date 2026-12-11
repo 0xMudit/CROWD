@@ -18,7 +18,13 @@ describe('SellerListingWizard', () => {
 
     fireEvent.change(screen.getByLabelText('Listing title'), { target: { value: 'My camera' } });
     fireEvent.click(screen.getByRole('button', { name: /save draft & preview/i }));
-    expect(await screen.findByText('Review the highlighted fields before saving your draft.')).toBeInTheDocument();
+    await screen.findByText('Review 5 fields before saving.');
+    const summary = screen.getByRole('alert');
+    expect(summary).toHaveFocus();
+    expect(screen.getByLabelText(/^Description/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^Description/)).toHaveAttribute('aria-describedby', 'seller-error-description');
+    fireEvent.click(screen.getByRole('link', { name: /description:/i }));
+    expect(screen.getByLabelText(/^Description/)).toHaveFocus();
     expect(screen.getByLabelText('Listing title')).toHaveValue('My camera');
     expect(create).not.toHaveBeenCalled();
   });
