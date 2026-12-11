@@ -164,6 +164,7 @@ export interface Order {
     city: string | null;
     pincode: string | null;
   };
+  shipment?: { carrier: string; tracking_reference: string; status: string; updated_at: string | null } | null;
 }
 
 export interface CheckoutSummary {
@@ -311,4 +312,6 @@ export const api = {
     const query = new URLSearchParams({ tracking_code: trackingCode.trim() });
     return request<Order>(`/v1/orders/${encodeURIComponent(id)}/mark-shipped?${query.toString()}`, { method: "POST" });
   },
+  updateShipment: (id: string, carrier_name: string, tracking_reference: string) =>
+    request<Order>(`/v1/orders/${encodeURIComponent(id)}/shipment`, { method: "PUT", body: JSON.stringify({ carrier_name, tracking_reference }) }),
 };

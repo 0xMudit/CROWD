@@ -1071,6 +1071,10 @@ def test_webhook_signature_order_total_and_fulfilment_are_checked(client, monkey
     from crowd.database import SessionLocal
     from crowd.models import Auction, AuctionStatus, Order, OrderStatus, now_utc
 
+    monkeypatch.setattr(
+        settings, "carrier_webhook_secret", "carrier-secret-that-is-at-least-32-bytes"
+    )
+
     seller, seller_headers = register(client, "seller@example.com", "Seller")
     buyer, buyer_headers = register(client, "buyer@example.com", "Buyer")
     monkeypatch.setattr(settings, "app_env", "production")
@@ -1149,8 +1153,76 @@ def test_webhook_signature_order_total_and_fulfilment_are_checked(client, monkey
         f"/v1/orders/{order_id}/mark-shipped?tracking_code=IN123456789", headers=seller_headers
     )
     assert shipped.status_code == 200 and shipped.json()["status"] == "shipped"
+    shipment = client.put(
+        f"/v1/orders/{order_id}/shipment",
+        headers=seller_headers,
+        json={"carrier_name": "Blue Dart", "tracking_reference": "BD12345678"},
+    )
+    assert shipment.status_code == 200
+    assert shipment.json()["shipment"]["carrier"] == "blue-dart"
+
+    event_time = now_utc().isoformat()
+
+    def send_carrier_event(event_id, status, occurred_at=event_time, signature_override=None):
+        body = json.dumps(
+            {
+                "event_id": event_id,
+                "order_id": str(order_id),
+                "tracking_reference": "BD12345678",
+                "status": status,
+                "occurred_at": occurred_at,
+            },
+            separators=(",", ":"),
+        ).encode()
+        signature = hmac.new(
+            settings.carrier_webhook_secret.encode(), body, hashlib.sha256
+        ).hexdigest()
+        return client.post(
+            "/v1/webhooks/shipments/blue-dart",
+            content=body,
+            headers={"X-Carrier-Signature": signature_override or signature},
+        )
+
+    assert (
+        send_carrier_event("carrier-forged", "in_transit", signature_override="invalid").status_code
+        == 401
+    )
+    assert send_carrier_event("carrier-event-1", "in_transit").status_code == 200
+    assert send_carrier_event("carrier-event-1", "in_transit").json()["duplicate"] is True
+    assert send_carrier_event("carrier-event-1", "delayed").status_code == 409
+    stale = send_carrier_event(
+        "carrier-event-stale", "delayed", (now_utc() - timedelta(hours=1)).isoformat()
+    )
+    assert stale.status_code == 200 and stale.json()["stale"] is True
+    assert stale.json()["status"] == "in_transit"
+    assert (
+        send_carrier_event(
+            "carrier-event-2", "delayed", (now_utc() + timedelta(seconds=1)).isoformat()
+        ).status_code
+        == 200
+    )
+    blocked_confirmation = client.post(
+        f"/v1/orders/{order_id}/confirm-delivery", headers=buyer_headers
+    )
+    assert blocked_confirmation.status_code == 409
+    assert (
+        send_carrier_event(
+            "carrier-event-3", "in_transit", (now_utc() + timedelta(seconds=2)).isoformat()
+        ).status_code
+        == 200
+    )
+    history = client.get(f"/v1/orders/{order_id}/shipment-events", headers=buyer_headers)
+    assert history.status_code == 200
+    assert [item["sequence"] for item in history.json()["items"]] == [1, 2, 3, 4, 5, 6]
+    assert (
+        history.json()["items"][1]["previous_event_hash"]
+        == history.json()["items"][0]["event_hash"]
+    )
     delivered = client.post(f"/v1/orders/{order_id}/confirm-delivery", headers=buyer_headers)
     assert delivered.status_code == 200 and delivered.json()["status"] == "delivered"
+    final_history = client.get(f"/v1/orders/{order_id}/shipment-events", headers=buyer_headers)
+    assert final_history.json()["items"][-1]["status"] == "delivered"
+    assert final_history.json()["items"][-1]["sequence"] == 7
 
 
 def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, monkeypatch):

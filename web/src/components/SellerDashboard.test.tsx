@@ -28,16 +28,17 @@ describe('SellerDashboard', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
     vi.spyOn(api, 'mySellerAuctions').mockResolvedValue({ items: [] });
     vi.spyOn(api, 'myOrders').mockResolvedValue({ items: [paidOrder, { ...paidOrder, id: 'buyer-order', seller_id: 'someone-else' }] });
-    const markShipped = vi.spyOn(api, 'markShipped').mockResolvedValue({ ...paidOrder, status: 'shipped' });
+    const updateShipment = vi.spyOn(api, 'updateShipment').mockResolvedValue({ ...paidOrder, status: 'shipped', shipment: { carrier: 'blue-dart', tracking_reference: 'IN123456789', status: 'shipped', updated_at: null } });
     render(<SellerDashboard sellerId="seller-1" onClose={vi.fn()} onEditDraft={vi.fn()} onCreateListing={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('tab', { name: /Orders/ }));
     const input = await screen.findByLabelText('Tracking code for order-1');
     expect(screen.queryByLabelText('Tracking code for buyer-order')).not.toBeInTheDocument();
     fireEvent.change(input, { target: { value: 'IN123456789' } });
+    fireEvent.change(screen.getByLabelText('Carrier for order-1'), { target: { value: 'Blue Dart' } });
     fireEvent.click(screen.getByRole('button', { name: 'Mark shipped' }));
 
-    await waitFor(() => expect(markShipped).toHaveBeenCalledWith('order-1', 'IN123456789'));
+    await waitFor(() => expect(updateShipment).toHaveBeenCalledWith('order-1', 'Blue Dart', 'IN123456789'));
     expect(await screen.findByText('Shipped')).toBeInTheDocument();
   });
 

@@ -47,6 +47,8 @@ Rules: prices are exact integer paise; the first accepted bid may equal the star
 
 Order transitions are `awaiting_payment -> paid -> shipped -> delivered`; a completed full refund or lost chargeback ends in `refunded`. Checkout stores an integer-paise breakdown for winning item price, seller-flat shipping, platform fee, tax, and total. The current pilot policy charges seller-configured flat shipping (up to ₹100,000), adds no CROWD platform fee, and leaves tax at zero/unconfigured; this is a prototype policy and must be replaced after seller/tax classification and legal review before production. The buyer summary endpoint is private and reports missing address fields and eligibility. The payment intent uses the persisted order total; browser-submitted amounts are never accepted. Order rollover changes the item price and recalculates the total while preserving the seller's shipping amount.
 
+Shipment details are separate from the buyer's address. Sellers can dispatch or update the carrier and tracking reference after payment; carrier callbacks require an HMAC signature and match the active order, carrier, and tracking reference. Event IDs are idempotent, invalid transitions are rejected, and out-of-order provider timestamps are retained in the hash-chained history without regressing the latest state. Delayed, exception, and lost statuses are visible to both parties; exception/lost parcels enter a moderator queue where moderators can contact the carrier or use the existing refund workflow. Buyer confirmation is blocked during delivery exceptions and payment disputes.
+
 ## Data and trust boundaries
 
 | Data | Authority | Key invariant |
@@ -58,6 +60,8 @@ Order transitions are `awaiting_payment -> paid -> shipped -> delivered`; a comp
 | `orders` | settlement worker | one order per auction; positive total; explicit deadline |
 | `auctions.shipping_paise` | seller while draft | flat INR amount, bounded to keep order totals in PostgreSQL integer range |
 | `orders` price fields | auction close and rollover services | item + shipping + platform fee + tax equals stored payable total in paise |
+| `order_shipments` | seller and carrier callback | one current carrier/tracking pair and normalized shipment state per order |
+| `shipment_events` | seller dispatch and signed carrier callbacks | unique event identity and SHA-256 chain linking normalized status transitions |
 | `order_claims` | settlement worker | each bidder gets one checkout opportunity |
 | `payment_intents` | Cashfree adapter | buyer/deadline snapshot and ordered attempt per CROWD order; server total and INR; hosted session only |
 | `payment_events` | signed provider webhook | provider event ID unique; body hash and normalized provider references, no raw webhook body |
