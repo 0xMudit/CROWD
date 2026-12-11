@@ -125,10 +125,20 @@ class AuctionPatch(BaseModel):
     description: str | None = Field(default=None, min_length=20, max_length=5000)
     category: str | None = Field(default=None, min_length=2, max_length=40)
     condition: str | None = Field(default=None, pattern=r"^(new|like_new|good|fair|collectible)$")
+    image_urls: list[HttpUrl] | None = Field(default=None, min_length=1, max_length=10)
     city: str | None = Field(default=None, min_length=2, max_length=80)
     pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
     starting_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
     reserve_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+
+    @field_validator("image_urls")
+    @classmethod
+    def require_https_images(cls, values: list[HttpUrl] | None) -> list[HttpUrl] | None:
+        if values is not None and any(url.scheme != "https" for url in values):
+            raise ValueError("Image URLs must use HTTPS")
+        return values
 
     @field_validator("title", "description", "category", "city", mode="before")
     @classmethod

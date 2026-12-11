@@ -117,6 +117,38 @@ def test_watchlist_is_idempotent_and_activity_keeps_cancelled_auction_state(clie
     assert client.get("/v1/me/watchlist", headers=buyer_headers).json()["items"] == []
 
 
+def test_seller_can_correct_full_draft_and_publish_only_after_server_validation(client):
+    _, seller_headers = register(client, "draft-seller@example.com", "Draft Seller")
+    client.post("/v1/seller/verification/demo", headers=seller_headers, json={"pan": "AAAAA0000A"})
+    now = datetime.now(UTC)
+    payload = {
+        "title": "Draft camera for sale", "description": "A clean camera draft with detailed notes.",
+        "category": "collectibles", "condition": "good", "image_urls": ["https://example.com/one.jpg"],
+        "city": "Delhi", "pincode": "110001", "starting_price_paise": 100000,
+        "start_at": (now + timedelta(hours=2)).isoformat(), "end_at": (now + timedelta(hours=4)).isoformat(),
+    }
+    created = client.post("/v1/auctions", headers=seller_headers, json=payload)
+    assert created.status_code == 201, created.text
+    auction_id = created.json()["id"]
+    edited = client.patch(
+        f"/v1/auctions/{auction_id}", headers=seller_headers,
+        json={"image_urls": ["https://example.com/two.jpg"], "city": "Mumbai", "pincode": "400001", "reserve_price_paise": 200000},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["image_urls"] == ["https://example.com/two.jpg"]
+    assert edited.json()["city"] == "Mumbai"
+
+    bad_image = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"image_urls": ["http://example.com/unsafe.jpg"]})
+    assert bad_image.status_code == 422
+    bad_reserve = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"reserve_price_paise": 50000})
+    assert bad_reserve.status_code == 422
+    short_duration = client.patch(f"/v1/auctions/{auction_id}", headers=seller_headers, json={"end_at": (now + timedelta(hours=2, minutes=30)).isoformat()})
+    assert short_duration.status_code == 422
+    published = client.post(f"/v1/auctions/{auction_id}/publish", headers=seller_headers)
+    assert published.status_code == 200, published.text
+    assert published.json()["status"] == "active"
+
+
 def test_auth_normalizes_email_and_rejects_duplicate_account(client):
     user, _ = register(client, "BIDDER@example.com")
     assert user["email"] == "bidder@example.com"

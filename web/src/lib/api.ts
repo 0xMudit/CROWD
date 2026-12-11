@@ -5,6 +5,7 @@ export interface ApiErrorDetail {
 }
 
 export interface ApiErrorBody {
+  detail?: string | Array<{ loc?: unknown[]; msg?: string; type?: string }>;
   error?: {
     code?: number;
     message?: string;
@@ -48,6 +49,20 @@ export interface RegisterInput {
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export interface AuctionDraftInput {
+  title: string;
+  description: string;
+  category: string;
+  condition: string;
+  image_urls: string[];
+  city: string;
+  pincode: string;
+  starting_price_paise: number;
+  reserve_price_paise?: number;
+  start_at: string;
+  end_at: string;
 }
 
 export type AuctionStatus = "draft" | "active" | "ended" | "cancelled";
@@ -164,7 +179,13 @@ async function request<T>(
       setAccessToken(null);
       if (typeof window !== "undefined") window.dispatchEvent(new Event("crowd:auth-expired"));
     }
-    throw new ApiError(body.error?.message ?? "The request could not be completed.", response.status, body.error?.details);
+    const validationDetails = Array.isArray(body.detail) ? body.detail.map((item) => ({
+      field: item.loc?.find((part) => part !== 'body') == null ? undefined : String(item.loc.find((part) => part !== 'body')),
+      message: item.msg, type: item.type,
+    })) : undefined;
+    const details = body.error?.details ?? validationDetails;
+    const detailMessage = typeof body.detail === 'string' ? body.detail : undefined;
+    throw new ApiError(body.error?.message ?? detailMessage ?? (details?.length ? 'Review the highlighted fields and try again.' : "The request could not be completed."), response.status, details);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -177,6 +198,10 @@ export const api = {
       "/v1/auth/register",
       { method: "POST", body: JSON.stringify(input), authenticated: false },
     ),
+  verifySellerDemo: (pan: string) => request<{ is_seller_verified: boolean; notice: string }>('/v1/seller/verification/demo', { method: 'POST', body: JSON.stringify({ pan }) }),
+  createAuction: (input: AuctionDraftInput) => request<Auction>('/v1/auctions', { method: 'POST', body: JSON.stringify(input) }),
+  updateAuction: (id: string, input: AuctionDraftInput) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  publishAuction: (id: string) => request<Auction>(`/v1/auctions/${encodeURIComponent(id)}/publish`, { method: 'POST' }),
   login: (input: LoginInput) =>
     request<AuthToken>("/v1/auth/token", {
       method: "POST",

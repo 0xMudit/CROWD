@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { api, ApiError, type AuctionDraftInput } from '../lib/api';
+
+type Fields = { title: string; description: string; category: string; condition: string; imageUrls: string; city: string; pincode: string; startingPrice: string; reservePrice: string; startAt: string; endAt: string };
+type Stage = 'form' | 'preview' | 'published';
+const CONDITIONS = [{ value: 'new', label: 'New' }, { value: 'like_new', label: 'Like new' }, { value: 'good', label: 'Good' }, { value: 'fair', label: 'Fair' }, { value: 'collectible', label: 'Collectible' }];
+
+function localDateTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function blankFields(category: string): Fields {
+  const start = new Date(Date.now() + 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 48 * 60 * 60 * 1000);
+  return { title: '', description: '', category, condition: 'good', imageUrls: '', city: '', pincode: '', startingPrice: '', reservePrice: '', startAt: localDateTime(start), endAt: localDateTime(end) };
+}
+
+function readSaved(ownerId: string, category: string): { fields: Fields; draftId: string | null } {
+  try {
+    const raw = sessionStorage.getItem(`crowd:seller-draft:${ownerId}`);
+    if (!raw) return { fields: blankFields(category), draftId: null };
+    const saved = JSON.parse(raw) as { fields?: Fields; draftId?: string };
+    return saved.fields ? { fields: { ...blankFields(category), ...saved.fields }, draftId: saved.draftId ?? null } : { fields: blankFields(category), draftId: null };
+  } catch { return { fields: blankFields(category), draftId: null }; }
+}
+
+function rupeesToPaise(value: string): number | null {
+  if (!/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [rupees, decimals = ''] = value.trim().split('.');
+  const paise = Number(rupees) * 100 + Number(decimals.padEnd(2, '0'));
+  return Number.isSafeInteger(paise) && paise > 0 && paise <= 2_000_000_000 ? paise : null;
+}
+
+function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  if (fields.title.trim().length < 5 || fields.title.trim().length > 140) errors.title = 'Use 5–140 characters.';
+  if (fields.description.trim().length < 20 || fields.description.trim().length > 5000) errors.description = 'Use 20–5,000 characters.';
+  if (!fields.category) errors.category = 'Choose a category.';
+  if (!CONDITIONS.some((item) => item.value === fields.condition)) errors.condition = 'Choose a condition.';
+  const imageUrls = fields.imageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  if (imageUrls.length < 1 || imageUrls.length > 10) errors.imageUrls = 'Add 1–10 HTTPS image links, one per line.';
+  else if (imageUrls.some((value) => { try { return new URL(value).protocol !== 'https:'; } catch { return true; } })) errors.imageUrls = 'Every image link must be a valid HTTPS URL.';
+  if (fields.city.trim().length < 2 || fields.city.trim().length > 80) errors.city = 'Enter a city name.';
+  if (!/^[1-9]\d{5}$/.test(fields.pincode)) errors.pincode = 'Enter a valid six-digit Indian PIN code.';
+  const starting = rupeesToPaise(fields.startingPrice);
+  if (starting === null) errors.startingPrice = 'Enter a price in rupees up to ₹2,00,00,000 with at most two decimals.';
+  const reserve = fields.reservePrice.trim() ? rupeesToPaise(fields.reservePrice) : null;
+  if (fields.reservePrice.trim() && reserve === null) errors.reservePrice = 'Enter a valid reserve price or leave it blank.';
+  if (starting !== null && reserve !== null && reserve < starting) errors.reservePrice = 'Reserve must be equal to or above the starting price.';
+  const start = new Date(fields.startAt);
+  const end = new Date(fields.endAt);
+  if (!fields.startAt || Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) errors.startAt = 'Choose a future start time.';
+  if (!fields.endAt || Number.isNaN(end.getTime())) errors.endAt = 'Choose a valid end time.';
+  else if (!Number.isNaN(start.getTime())) {
+    const duration = end.getTime() - start.getTime();
+    if (duration < 60 * 60 * 1000 || duration > 14 * 24 * 60 * 60 * 1000) errors.endAt = 'Auction duration must be from 1 hour to 14 days after it starts.';
+  }
+  if (Object.keys(errors).length) return { payload: null, errors };
+  return { payload: {
+    title: fields.title.trim(), description: fields.description.trim(), category: fields.category, condition: fields.condition,
+    image_urls: imageUrls, city: fields.city.trim(), pincode: fields.pincode, starting_price_paise: starting!,
+    ...(reserve === null ? {} : { reserve_price_paise: reserve }), start_at: start.toISOString(), end_at: end.toISOString(),
+  }, errors };
+}
+
+function formatMoney(paise: number): string { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100); }
+
+export default function SellerListingWizard({ ownerId, categories, isSellerVerified, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [saved] = useState(() => readSaved(ownerId, categories[0] ?? 'collectibles'));
+  const [fields, setFields] = useState<Fields>(saved.fields);
+  const [draftId, setDraftId] = useState<string | null>(saved.draftId);
+  const [stage, setStage] = useState<Stage>('form');
+  const [verified, setVerified] = useState(isSellerVerified);
+  const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => { try { sessionStorage.setItem(`crowd:seller-draft:${ownerId}`, JSON.stringify({ fields, draftId })); } catch { /* The draft remains in component memory if session storage is unavailable. */ } }, [ownerId, fields, draftId]);
+
+  function change(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
+    const { name, value } = event.target;
+    setFields((previous) => ({ ...previous, [name]: value }));
+    setErrors((previous) => { const next = { ...previous }; delete next[name]; return next; });
+    setMessage(''); setNotice('');
+  }
+
+  async function verifyDemo() {
+    setDemoBusy(true); setMessage('');
+    try { const result = await api.verifySellerDemo('AAAAA0000A'); setVerified(result.is_seller_verified); setNotice(result.notice); }
+    catch (reason) { setMessage(reason instanceof ApiError ? reason.message : 'Demo verification is unavailable.'); }
+    finally { setDemoBusy(false); }
+  }
+
+  async function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setMessage(''); setNotice('');
+    if (!verified) { setMessage('Complete development demo verification before saving a listing.'); return; }
+    const result = validate(fields);
+    setErrors(result.errors);
+    if (!result.payload) { setMessage('Review the highlighted fields before saving your draft.'); return; }
+    setBusy(true);
+    try {
+      const auction = draftId ? await api.updateAuction(draftId, result.payload) : await api.createAuction(result.payload);
+      setDraftId(auction.id); setStage('preview'); setNotice('Draft saved. Review it below before publishing.');
+    } catch (reason) {
+      if (reason instanceof ApiError) {
+        const next: Record<string, string> = {};
+        const fieldNames: Record<string, string> = { image_urls: 'imageUrls', starting_price_paise: 'startingPrice', reserve_price_paise: 'reservePrice', start_at: 'startAt', end_at: 'endAt' };
+        for (const detail of reason.details ?? []) if (detail.field) next[fieldNames[detail.field] ?? detail.field] = detail.message ?? 'Please review this field.';
+        setErrors(next); setMessage(reason.message);
+      } else setMessage('The draft could not be saved. Your entries are still here; try again.');
+    } finally { setBusy(false); }
+  }
+
+  async function publish() {
+    if (!draftId || !verified) return;
+    setBusy(true); setMessage('');
+    try { await api.publishAuction(draftId); setStage('published'); sessionStorage.removeItem(`crowd:seller-draft:${ownerId}`); }
+    catch (reason) { setMessage(reason instanceof ApiError ? reason.message : 'The listing could not be published. Your draft is saved.'); }
+    finally { setBusy(false); }
+  }
+
+  const imageUrls = fields.imageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const field = (name: keyof Fields) => errors[name] && <small className="seller-field-error" role="alert">{errors[name]}</small>;
+  return (
+    <dialog ref={dialog} className="seller-wizard-dialog" aria-labelledby="seller-wizard-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
+      <button className="seller-wizard-close icon-button" aria-label="Close listing wizard" onClick={() => dialog.current?.close()}>×</button>
+      <p className="eyebrow">SELL WITH CROWD</p><h2 id="seller-wizard-title">{stage === 'published' ? 'Your find is live.' : stage === 'preview' ? 'Take one last look.' : 'List something good.'}</h2>
+      {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>For this development sandbox only, run demo verification. No real identity check is performed. Never enter a real PAN here.</p></div><button type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run demo verification'}</button></div>}
+      {message && <p className="form-message form-error" role="alert">{message}</p>}{notice && <p className="form-message form-success" role="status">{notice}</p>}
+      {stage === 'form' && <form className="seller-listing-form" onSubmit={saveDraft} noValidate>
+        <div className="seller-form-grid">
+          <label className="seller-wide" htmlFor="listing-title">Listing title<input id="listing-title" name="title" value={fields.title} onChange={change} maxLength={140} placeholder="A little detail makes it memorable" />{field('title')}</label>
+          <label className="seller-wide" htmlFor="listing-description">Description<textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." />{field('description')}</label>
+          <label htmlFor="listing-category">Category<select id="listing-category" name="category" value={fields.category} onChange={change}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</select>{field('category')}</label>
+          <label htmlFor="listing-condition">Condition<select id="listing-condition" name="condition" value={fields.condition} onChange={change}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</select>{field('condition')}</label>
+          <label className="seller-wide" htmlFor="listing-images">Image links<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" />{field('imageUrls')}</label>
+          <label htmlFor="listing-city">City<input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" />{field('city')}</label>
+          <label htmlFor="listing-pincode">PIN code<input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" />{field('pincode')}</label>
+          <label htmlFor="listing-start-price">Starting price (₹)<input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" />{field('startingPrice')}</label>
+          <label htmlFor="listing-reserve-price">Reserve (optional, ₹)<input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" />{field('reservePrice')}</label>
+          <label htmlFor="listing-start">Starts at<input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} />{field('startAt')}</label>
+          <label htmlFor="listing-end">Ends at<input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} />{field('endAt')}</label>
+        </div>
+        <div className="seller-wizard-actions"><span>Save as a private draft first. Publish after you review it.</span><button className="button button-dark" disabled={busy || !verified}>{busy ? 'Saving draft…' : draftId ? 'Update draft & preview' : 'Save draft & preview'} <span aria-hidden="true">↗</span></button></div>
+      </form>}
+      {stage === 'preview' && <div className="seller-preview">
+        <div className="seller-preview-image">{imageUrls[0] ? <img src={imageUrls[0]} alt="Listing preview" /> : <span>C✳</span>}</div>
+        <div className="seller-preview-copy"><p className="eyebrow">{fields.category.replaceAll('_', ' ')} · {fields.condition.replaceAll('_', ' ')}</p><h3>{fields.title}</h3><p>{fields.description}</p><p>{fields.city}, {fields.pincode}</p><strong>{formatMoney(rupeesToPaise(fields.startingPrice) ?? 0)} starting</strong>{fields.reservePrice && <small>Reserve price stays private from bidders.</small>}<p>Starts {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.startAt))} · Ends {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(fields.endAt))}</p></div>
+        <div className="seller-wizard-actions"><button className="button button-light" onClick={() => { setStage('form'); setNotice(''); }}>Edit draft</button><button className="button button-dark" disabled={busy || !verified} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish auction'} <span aria-hidden="true">↗</span></button></div>
+      </div>}
+      {stage === 'published' && <div className="seller-published"><span>✳</span><p>Your auction is live on CROWD. You can view it from the marketplace.</p><button className="button button-dark" onClick={onClose}>Done</button></div>}
+      {stage !== 'form' && stage !== 'published' && <p className="seller-draft-reminder">Your draft is saved for this signed-in session, even if you close this window.</p>}
+    </dialog>
+  );
+}

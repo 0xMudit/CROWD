@@ -294,22 +294,23 @@ def update_auction(
     if auction.status != AuctionStatus.DRAFT:
         raise HTTPException(409, "Only draft auctions can be edited")
     changes = data.model_dump(exclude_unset=True)
-    if (
-        "reserve_price_paise" in changes
-        and changes["reserve_price_paise"] is not None
-        and changes["reserve_price_paise"]
-        < changes.get("starting_price_paise", auction.starting_price_paise)
-    ):
-        raise HTTPException(422, "Reserve price cannot be below the starting price")
-    if (
-        "starting_price_paise" in changes
-        and auction.reserve_price_paise is not None
-        and changes["starting_price_paise"]
-        > changes.get("reserve_price_paise", auction.reserve_price_paise)
-    ):
-        raise HTTPException(422, "Starting price cannot be above the reserve price")
-    for field, value in changes.items():
-        setattr(auction, field, value.strip() if isinstance(value, str) else value)
+    candidate = {
+        field: getattr(auction, field)
+        for field in (
+            "title", "description", "category", "condition", "image_urls", "city", "pincode",
+            "starting_price_paise", "reserve_price_paise", "start_at", "end_at",
+        )
+    }
+    candidate.update(changes)
+    try:
+        validated = AuctionCreate.model_validate(candidate)
+    except ValidationError as exc:
+        raise HTTPException(422, "Draft fields are invalid") from exc
+    for field in candidate:
+        value = getattr(validated, field)
+        if field == "image_urls":
+            value = [str(url) for url in value]
+        setattr(auction, field, value)
     db.commit()
     db.refresh(auction)
     return auction_json(auction)
