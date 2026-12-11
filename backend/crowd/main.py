@@ -530,6 +530,23 @@ def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
     }
 
 
+@app.get("/v1/me/seller/auctions", tags=["seller"])
+def my_seller_auctions(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    auctions = db.scalars(
+        select(Auction).where(Auction.seller_id == user.id).order_by(Auction.created_at.desc(), Auction.id)
+    ).all()
+    items = []
+    for auction in auctions:
+        item = auction_json(auction)
+        item["bid_count"] = db.scalar(
+            select(func.count()).select_from(Bid).where(Bid.auction_id == auction.id)
+        ) or 0
+        # Reserve price is private in public auction payloads; sellers need it to resume drafts.
+        item["reserve_price_paise"] = auction.reserve_price_paise
+        items.append(item)
+    return {"items": items}
+
+
 @app.get("/v1/me/orders", tags=["orders"])
 def my_orders(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = db.scalars(
@@ -613,6 +630,9 @@ def mark_shipped(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
+    tracking_code = tracking_code.strip()
+    if len(tracking_code) < 4:
+        raise HTTPException(422, "Tracking code must contain at least 4 non-space characters")
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if not order:
         raise HTTPException(404, "Order not found")

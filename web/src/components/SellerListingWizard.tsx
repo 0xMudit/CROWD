@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { api, ApiError, type AuctionDraftInput } from '../lib/api';
+import { api, ApiError, type Auction, type AuctionDraftInput } from '../lib/api';
 
 type Fields = { title: string; description: string; category: string; condition: string; imageUrls: string; city: string; pincode: string; startingPrice: string; reservePrice: string; startAt: string; endAt: string };
 type Stage = 'form' | 'preview' | 'published';
@@ -14,6 +14,20 @@ function blankFields(category: string): Fields {
   const start = new Date(Date.now() + 60 * 60 * 1000);
   const end = new Date(start.getTime() + 48 * 60 * 60 * 1000);
   return { title: '', description: '', category, condition: 'good', imageUrls: '', city: '', pincode: '', startingPrice: '', reservePrice: '', startAt: localDateTime(start), endAt: localDateTime(end) };
+}
+
+function fieldsFromAuction(auction: Auction): Fields {
+  const asLocal = (value: string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : localDateTime(date);
+  };
+  return {
+    title: auction.title, description: auction.description, category: auction.category, condition: auction.condition,
+    imageUrls: auction.image_urls.join('\n'), city: auction.city, pincode: auction.pincode,
+    startingPrice: (auction.starting_price_paise / 100).toFixed(2),
+    reservePrice: auction.reserve_price_paise == null ? '' : (auction.reserve_price_paise / 100).toFixed(2),
+    startAt: asLocal(auction.start_at), endAt: asLocal(auction.end_at),
+  };
 }
 
 function readSaved(ownerId: string, category: string): { fields: Fields; draftId: string | null } {
@@ -66,9 +80,9 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
 
 function formatMoney(paise: number): string { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100); }
 
-export default function SellerListingWizard({ ownerId, categories, isSellerVerified, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; onClose: () => void }) {
+export default function SellerListingWizard({ ownerId, categories, isSellerVerified, existingDraft, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; existingDraft?: Auction | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [saved] = useState(() => readSaved(ownerId, categories[0] ?? 'collectibles'));
+  const [saved] = useState(() => existingDraft ? { fields: fieldsFromAuction(existingDraft), draftId: existingDraft.id } : readSaved(ownerId, categories[0] ?? 'collectibles'));
   const [fields, setFields] = useState<Fields>(saved.fields);
   const [draftId, setDraftId] = useState<string | null>(saved.draftId);
   const [stage, setStage] = useState<Stage>('form');

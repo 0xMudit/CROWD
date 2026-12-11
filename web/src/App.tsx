@@ -3,6 +3,7 @@ import { api, ApiError, setAccessToken, type User } from './lib/api';
 import AuctionBrowser from './components/AuctionBrowser';
 import BuyerActivity from './components/BuyerActivity';
 import SellerListingWizard from './components/SellerListingWizard';
+import SellerDashboard from './components/SellerDashboard';
 import './styles.css';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
@@ -80,6 +81,8 @@ function App() {
   const [activityAfterLogin, setActivityAfterLogin] = useState(false);
   const [sellerWizardOpen, setSellerWizardOpen] = useState(false);
   const [sellerWizardAfterLogin, setSellerWizardAfterLogin] = useState(false);
+  const [sellerDashboardOpen, setSellerDashboardOpen] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<import('./lib/api').Auction | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -126,6 +129,7 @@ function App() {
         </nav>
         <div className="header-actions">
           <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><span className="watch-icon">♡</span><span>Watchlist</span></button>
+          {user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
           {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <button className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></button>}
         </div>
       </header>
@@ -168,10 +172,11 @@ function App() {
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
-      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => setAuthOpen(true)}><span>○</span>{user ? 'Account' : 'Sign in'}</button></nav>
+      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</button></nav>
       {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
       {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} />}
-      {sellerWizardOpen && user && <SellerListingWizard ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} onClose={() => setSellerWizardOpen(false)} />}
+      {sellerDashboardOpen && user && <SellerDashboard sellerId={user.id} onClose={() => setSellerDashboardOpen(false)} onEditDraft={(draft) => { setEditingDraft(draft); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} onCreateListing={() => { setEditingDraft(null); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} />}
+      {sellerWizardOpen && user && <SellerListingWizard ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} existingDraft={editingDraft} onClose={() => { setSellerWizardOpen(false); setEditingDraft(null); }} />}
     </div>
   );
 }
