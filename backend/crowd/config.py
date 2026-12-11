@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     jwt_issuer: str = "crowd-api"
     jwt_access_ttl_minutes: int = 15
     payment_webhook_secret: str
+    cashfree_client_id: str | None = None
+    cashfree_client_secret: str | None = None
+    cashfree_environment: str = "sandbox"
+    cashfree_api_version: str = "2026-01-01"
+    payment_return_url: str | None = None
+    payment_notify_url: str | None = None
     verification_code_secret: str = "local-only-verification-code-secret-change-before-deployment"
     verification_provider: str = "development"
     allow_dev_verification_codes: bool = True
@@ -72,6 +78,22 @@ class Settings(BaseSettings):
         if self.app_env.lower() == "development":
             return self.okyc_secret_key.startswith("sk_test_")
         return self.okyc_secret_key.startswith("sk_live_")
+
+    @property
+    def cashfree_api_base_url(self) -> str:
+        return (
+            "https://sandbox.cashfree.com/pg"
+            if self.cashfree_environment == "sandbox"
+            else "https://api.cashfree.com/pg"
+        )
+
+    @property
+    def cashfree_ready(self) -> bool:
+        # CROWD has no provider-linked seller onboarding or Easy Split settlements yet.
+        # Never permit production collection until that marketplace flow is implemented.
+        if self.cashfree_environment != "sandbox":
+            return False
+        return bool(self.cashfree_client_id and self.cashfree_client_secret)
 
 
 settings = Settings()

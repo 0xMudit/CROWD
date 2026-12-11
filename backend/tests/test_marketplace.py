@@ -43,7 +43,7 @@ def clean_database():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE seller_review_reports, seller_reviews, kyc_provider_events, seller_verifications, verification_challenges, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE seller_review_reports, seller_reviews, kyc_provider_events, seller_verifications, verification_challenges, payment_intents, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
             )
         )
     settings.allow_dev_verification_codes = True
@@ -1014,7 +1014,7 @@ def test_reserve_not_met_creates_no_winner_order(client):
         assert db.query(Order).filter_by(auction_id=auction.id).count() == 0
 
 
-def test_webhook_signature_order_total_and_fulfilment_are_checked(client):
+def test_webhook_signature_order_total_and_fulfilment_are_checked(client, monkeypatch):
     import hashlib
     import hmac
     import json
@@ -1025,6 +1025,12 @@ def test_webhook_signature_order_total_and_fulfilment_are_checked(client):
 
     seller, seller_headers = register(client, "seller@example.com", "Seller")
     buyer, buyer_headers = register(client, "buyer@example.com", "Buyer")
+    monkeypatch.setattr(settings, "app_env", "production")
+    demo_in_production = client.post(
+        f"/v1/orders/{uuid.uuid4()}/demo-payment-intent", headers=buyer_headers
+    )
+    assert demo_in_production.status_code == 404
+    monkeypatch.setattr(settings, "app_env", "development")
     auction_id = create_auction(client, seller_headers)
     with SessionLocal() as db:
         auction = db.get(Auction, uuid.UUID(auction_id))
@@ -1097,3 +1103,133 @@ def test_webhook_signature_order_total_and_fulfilment_are_checked(client):
     assert shipped.status_code == 200 and shipped.json()["status"] == "shipped"
     delivered = client.post(f"/v1/orders/{order_id}/confirm-delivery", headers=buyer_headers)
     assert delivered.status_code == 200 and delivered.json()["status"] == "delivered"
+
+
+def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, monkeypatch):
+    import json
+
+    from crowd.config import settings
+    from crowd.database import SessionLocal
+    from crowd.models import Auction, AuctionStatus, Order, OrderStatus, PaymentIntent, now_utc
+    from crowd.payments import CashfreeProvider, cashfree_webhook_signature
+    from sqlalchemy import select
+
+    monkeypatch.setattr(settings, "cashfree_client_id", "sandbox-client")
+    monkeypatch.setattr(
+        settings, "cashfree_client_secret", "sandbox-secret-do-not-use-in-production"
+    )
+    monkeypatch.setattr(settings, "cashfree_environment", "sandbox")
+    seller, seller_headers = register(client, "checkout-seller@example.com", "Seller")
+    buyer, buyer_headers = register(client, "checkout-buyer@example.com", "Buyer")
+    auction_id = create_auction(client, seller_headers)
+    with SessionLocal() as db:
+        auction = db.get(Auction, uuid.UUID(auction_id))
+        auction.status = AuctionStatus.ENDED
+        order = Order(
+            id=uuid.uuid4(),
+            auction_id=auction.id,
+            buyer_id=uuid.UUID(buyer["id"]),
+            seller_id=uuid.UUID(seller["id"]),
+            total_paise=250050,
+            status=OrderStatus.AWAITING_PAYMENT,
+            payment_deadline=now_utc() + timedelta(hours=1),
+        )
+        db.add(order)
+        db.commit()
+        order_id = order.id
+    shipping = client.put(
+        f"/v1/orders/{order_id}/shipping",
+        headers=buyer_headers,
+        json={
+            "full_name": "Buyer Name",
+            "phone_e164": "+919876543210",
+            "address": "14 Market Road, Apt 3",
+            "city": "Mumbai",
+            "pincode": "400001",
+        },
+    )
+    assert shipping.status_code == 200
+
+    calls = []
+
+    def fake_create(self, **kwargs):
+        calls.append(kwargs)
+        return {
+            "provider_order_id": CashfreeProvider.provider_order_id(kwargs["order_id"]),
+            "payment_session_id": "session_sandbox_checkout_token",
+        }
+
+    monkeypatch.setattr(CashfreeProvider, "create_order", fake_create)
+    monkeypatch.setattr(
+        CashfreeProvider,
+        "fetch_session",
+        lambda self, provider_order_id, amount_paise: "session_sandbox_checkout_token",
+    )
+    first = client.post(f"/v1/orders/{order_id}/payment-intent", headers=buyer_headers)
+    second = client.post(f"/v1/orders/{order_id}/payment-intent", headers=buyer_headers)
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json() == second.json()
+    assert first.json()["checkout"] == {"session_id": "session_sandbox_checkout_token"}
+    assert first.headers["cache-control"] == "private, no-store"
+    assert len(calls) == 1
+    assert calls[0]["amount_paise"] == 250050
+    assert calls[0]["customer_phone_e164"] == "+919876543210"
+
+    provider_order_id = CashfreeProvider.provider_order_id(order_id)
+    event = {
+        "type": "PAYMENT_SUCCESS_WEBHOOK",
+        "data": {
+            "order": {
+                "order_id": provider_order_id,
+                "order_amount": 2500.50,
+                "order_currency": "INR",
+            },
+            "payment": {
+                "cf_payment_id": "123456789",
+                "payment_status": "SUCCESS",
+                "payment_amount": 2500.50,
+                "payment_currency": "INR",
+            },
+        },
+    }
+    body = json.dumps(event, separators=(",", ":")).encode()
+    timestamp = "2026-12-11T12:00:00+05:30"
+    headers = {
+        "x-webhook-timestamp": timestamp,
+        "x-webhook-signature": cashfree_webhook_signature(
+            settings.cashfree_client_secret, timestamp, body
+        ),
+    }
+    forged = client.post(
+        "/v1/webhooks/payments/cashfree",
+        content=body,
+        headers={**headers, "x-webhook-signature": "invalid"},
+    )
+    assert forged.status_code == 401
+    failed_event = json.loads(body)
+    failed_event["type"] = "PAYMENT_FAILED_WEBHOOK"
+    failed_event["data"]["payment"]["payment_status"] = "FAILED"
+    failed_body = json.dumps(failed_event, separators=(",", ":")).encode()
+    failed_headers = {
+        "x-webhook-timestamp": timestamp,
+        "x-webhook-signature": cashfree_webhook_signature(
+            settings.cashfree_client_secret, timestamp, failed_body
+        ),
+    }
+    failed = client.post(
+        "/v1/webhooks/payments/cashfree", content=failed_body, headers=failed_headers
+    )
+    assert failed.status_code == 200
+    retried = client.post(f"/v1/orders/{order_id}/payment-intent", headers=buyer_headers)
+    assert retried.status_code == 200 and retried.json() == first.json()
+    paid = client.post("/v1/webhooks/payments/cashfree", content=body, headers=headers)
+    duplicate = client.post("/v1/webhooks/payments/cashfree", content=body, headers=headers)
+    assert paid.status_code == 200 and paid.json()["duplicate"] is False
+    assert duplicate.status_code == 200 and duplicate.json()["duplicate"] is True
+    with SessionLocal() as db:
+        assert db.get(Order, order_id).status == OrderStatus.PAID
+        assert (
+            db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order_id)).status
+            == "paid"
+        )

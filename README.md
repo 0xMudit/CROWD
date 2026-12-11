@@ -12,7 +12,13 @@ Requirements: Python 3.12+, Docker Desktop, Git.
 
 For local Python development, create a virtual environment, install `pip install -e '.[dev]'`, start only PostgreSQL with `docker compose up -d postgres`, then run `alembic upgrade head` and `uvicorn crowd.main:app --reload --app-dir backend`.
 
-> The `/v1/seller/verification/demo` route exists only when `APP_ENV=development`. It checks PAN format and intentionally discards the value; it does not verify identity. Never submit real PAN, Aadhaar, documents, or selfies to the development flow. The payment intent is a sandbox instruction only. No real payment is captured.
+> The `/v1/seller/verification/demo` and `/v1/orders/{id}/demo-payment-intent` routes exist only when `APP_ENV=development`; they do not verify identity or take payment. Never submit real PAN, Aadhaar, documents, or selfies to the development flow. Hosted checkout is disabled until Cashfree sandbox credentials are configured.
+
+### Hosted payment checkout
+
+The first provider adapter targets Cashfree PG hosted checkout. Set `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` to sandbox credentials to enable `POST /v1/orders/{id}/payment-intent`. CROWD supplies the authoritative order total in INR and returns only the Cashfree session required by the web or mobile SDK. The checkout requests UPI, credit/debit card, and net-banking options. Set `PAYMENT_NOTIFY_URL` to a reachable Cashfree webhook URL for callback testing. Cashfree webhook signatures use the exact raw body and `x-webhook-timestamp`; callbacks are de-duplicated before order transitions. Browser redirects do not mark an order paid.
+
+The hosted session token is returned with `Cache-Control: no-store` and is never stored or logged by CROWD. A retry fetches the session from Cashfree using the existing provider order reference. CROWD does not collect payment credentials. Production mode is deliberately unavailable in this adapter because provider-linked seller onboarding and marketplace settlement have not been implemented. Before live activation, obtain written provider approval for the marketplace model, implement seller KYB/onboarding and Easy Split settlement, and complete contractual, legal, privacy, and operational review. Refund, chargeback, late-success reconciliation, and vendor settlement automation are separate launch gates.
 
 ### Seller identity verification
 
@@ -69,7 +75,7 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 3. Create a draft listing, then publish it. Draft-only edits and cancellation are enforced.
 4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.
 5. The worker settles an ended auction when the reserve is met; the winning bidder gets one order and a 48-hour checkout window.
-6. Set a validated delivery address, request a sandbox payment intent, then exercise the signed webhook. Seller marks paid orders shipped; buyer confirms delivery.
+6. Set a validated delivery address, request a Cashfree sandbox hosted session, then exercise the signed callback. Seller marks paid orders shipped; buyer confirms delivery.
 7. Buyers can rate a seller after delivery. Ratings are public only after moderator approval; review reports temporarily hide a review after three distinct reports.
 
 ## API map
@@ -80,17 +86,18 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 - `GET /v1/auctions`, `GET /v1/auctions/{id}`, `GET /v1/auctions/{id}/bids`, `GET /v1/categories`
 - `POST /v1/auctions/{id}/bids` (`Idempotency-Key` required), `PUT/DELETE /v1/auctions/{id}/watchlist`
 - `GET /v1/me/watchlist`, `/v1/me/bids`, `/v1/me/orders`
-- `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/demo-payment-intent`
+- `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/payment-intent` (Cashfree hosted checkout), `POST /v1/orders/{id}/demo-payment-intent` (development stub)
 - `POST /v1/orders/{id}/mark-shipped`, `POST /v1/orders/{id}/confirm-delivery`
 - `GET /v1/sellers/{id}`, `POST /v1/orders/{id}/seller-review`, `POST /v1/seller-reviews/{id}/reports`
 - `GET /v1/moderation/seller-reviews`, `POST /v1/moderation/seller-reviews/{id}/decision`, `GET /v1/moderation/seller-review-reports`, `POST /v1/moderation/seller-review-reports/{id}/decision`
-- `POST /v1/webhooks/payments` (HMAC-SHA256 over the exact raw body)
+- `POST /v1/webhooks/payments/cashfree` (Cashfree timestamp + exact raw body HMAC)
+- `POST /v1/webhooks/payments` (development-only manual sandbox HMAC)
 - `POST /v1/webhooks/kyc` (OKYC HMAC-SHA256 over the exact raw body with a five-minute timestamp window)
 - `GET /health/live`, `GET /health/ready`
 
 ## Deliberate production gates
 
-Before a real launch: integrate a compliant payment provider and verify webhook replay behavior; complete KYC vendor due diligence and legal/privacy/security review before enabling live applicant data; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, reconciliation/refunds/tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
+Before a real launch: obtain provider approval for CROWD’s marketplace and seller-onboarding model; configure merchant/vendor onboarding and settlements; complete payments/KYC due diligence and legal/privacy/security review; build refunds, chargeback and late-payment reconciliation; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
 
 ## Contributing
 

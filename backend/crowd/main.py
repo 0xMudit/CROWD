@@ -7,6 +7,7 @@ import re
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 from fastapi import (
@@ -38,6 +39,7 @@ from crowd.models import (
     OrderStatus,
     OutboxEvent,
     PaymentEvent,
+    PaymentIntent,
     SellerReview,
     SellerReviewReport,
     SellerVerification,
@@ -45,6 +47,12 @@ from crowd.models import (
     VerificationChallenge,
     Watchlist,
     now_utc,
+)
+from crowd.payments import (
+    CashfreeProvider,
+    PaymentProviderError,
+    PaymentProviderOrderNotActive,
+    cashfree_webhook_signature,
 )
 from crowd.schemas import (
     AuctionCreate,
@@ -1287,6 +1295,8 @@ def get_order(
 def demo_payment_intent(
     order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
+    if settings.app_env.lower() != "development":
+        raise HTTPException(404, "Not found")
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if not order:
         raise HTTPException(404, "Order not found")
@@ -1309,6 +1319,105 @@ def demo_payment_intent(
         "amount_paise": order.total_paise,
         "provider": "manual-sandbox",
         "instructions": "No payment was taken. Send a signed sandbox payment.succeeded webhook to mark paid.",
+    }
+
+
+@app.post("/v1/orders/{order_id}/payment-intent", tags=["payments"])
+def create_payment_intent(
+    order_id: uuid.UUID,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """Create or resume the one hosted Cashfree checkout associated with an order."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Pragma"] = "no-cache"
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.buyer_id != user.id:
+        raise HTTPException(403, "Only the buyer can pay for this order")
+    if order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc():
+        raise HTTPException(409, "Order is not payable")
+    if not all(
+        (
+            order.shipping_name,
+            order.shipping_phone_e164,
+            order.shipping_address,
+            order.shipping_pincode,
+        )
+    ):
+        raise HTTPException(409, "Add a delivery address before checkout")
+    if order.total_paise < 100:
+        raise HTTPException(409, "Cashfree checkout requires a minimum payment of ₹1")
+    if not settings.cashfree_ready:
+        raise HTTPException(503, "Hosted checkout is not configured")
+
+    intent = db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order.id))
+    if intent:
+        if (
+            intent.amount_paise != order.total_paise
+            or intent.currency != "INR"
+            or intent.provider != "cashfree"
+        ):
+            raise HTTPException(409, "Existing checkout does not match this order")
+        if intent.status in {"paid", "late_success", "manual_review"}:
+            raise HTTPException(409, "Payment needs reconciliation before retry")
+        try:
+            session_id = CashfreeProvider().fetch_session(
+                intent.provider_order_id, intent.amount_paise
+            )
+        except PaymentProviderOrderNotActive:
+            raise HTTPException(409, "Cashfree checkout is no longer active") from None
+        except PaymentProviderError:
+            raise HTTPException(503, "Cashfree checkout is temporarily unavailable") from None
+        intent.status = "active"
+        db.commit()
+        return {
+            "provider": "cashfree",
+            "environment": settings.cashfree_environment,
+            "order_id": str(order.id),
+            "checkout": {"session_id": session_id},
+        }
+
+    try:
+        created = CashfreeProvider().create_order(
+            order_id=order.id,
+            amount_paise=order.total_paise,
+            customer_phone_e164=order.shipping_phone_e164 or "",
+            expires_at=order.payment_deadline.isoformat(),
+        )
+    except PaymentProviderOrderNotActive:
+        db.rollback()
+        raise HTTPException(409, "Cashfree checkout is no longer active") from None
+    except PaymentProviderError as exc:
+        db.rollback()
+        raise HTTPException(503, str(exc)) from None
+    session_id = created["payment_session_id"]
+    intent = PaymentIntent(
+        order_id=order.id,
+        provider="cashfree",
+        provider_order_id=created["provider_order_id"],
+        amount_paise=order.total_paise,
+        currency="INR",
+        status="active",
+    )
+    db.add(intent)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another request may have completed the same provider idempotent create. Its
+        # persisted session is the one that must be returned to this buyer.
+        db.rollback()
+        existing = db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order.id))
+        if not existing or existing.provider_order_id != created["provider_order_id"]:
+            raise HTTPException(503, "Checkout could not be safely resumed") from None
+        intent = existing
+    return {
+        "provider": "cashfree",
+        "environment": settings.cashfree_environment,
+        "order_id": str(order.id),
+        "checkout": {"session_id": session_id},
     }
 
 
@@ -1362,12 +1471,159 @@ def confirm_delivery(
     return order_json(order)
 
 
+@app.post("/v1/webhooks/payments/cashfree", tags=["payments"])
+async def cashfree_payment_webhook(
+    request: Request,
+    x_webhook_signature: Annotated[str | None, Header()] = None,
+    x_webhook_timestamp: Annotated[str | None, Header()] = None,
+    db: Session = Depends(get_db),
+):
+    if not settings.cashfree_client_secret:
+        raise HTTPException(503, "Payment webhook is not configured")
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > 64 * 1024:
+        raise HTTPException(413, "Payment event is too large")
+    chunks = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > 64 * 1024:
+            raise HTTPException(413, "Payment event is too large")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    if not raw:
+        raise HTTPException(422, "Payment event is empty")
+    expected = cashfree_webhook_signature(
+        settings.cashfree_client_secret, x_webhook_timestamp or "", raw
+    )
+    if (
+        not x_webhook_timestamp
+        or len(x_webhook_timestamp) > 128
+        or not x_webhook_signature
+        or not hmac.compare_digest(expected, x_webhook_signature)
+    ):
+        raise HTTPException(401, "Invalid provider signature")
+    try:
+        payload = json.loads(raw)
+        event_type = payload["type"]
+        data = payload["data"]
+        provider_order_id = data["order"]["order_id"]
+        payment = data["payment"]
+        provider_payment_id = str(payment["cf_payment_id"])
+        payment_status = payment["payment_status"]
+        if (
+            not isinstance(provider_order_id, str)
+            or not isinstance(event_type, str)
+            or not isinstance(provider_payment_id, str)
+            or not isinstance(payment_status, str)
+            or not provider_payment_id.isascii()
+            or not provider_payment_id.isdigit()
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        raise HTTPException(422, "Malformed payment event") from None
+
+    event_statuses = {
+        "PAYMENT_SUCCESS_WEBHOOK": "SUCCESS",
+        "PAYMENT_FAILED_WEBHOOK": "FAILED",
+        "PAYMENT_USER_DROPPED_WEBHOOK": "USER_DROPPED",
+    }
+    if event_type not in event_statuses or payment_status != event_statuses[event_type]:
+        return {"received": True, "ignored": True}
+    # Cashfree can send a later terminal state for an attempt previously reported as
+    # user-dropped or failed; dedupe by attempt and state so success is not lost.
+    event_id = f"cashfree:{provider_payment_id}:{payment_status.lower()}"
+    try:
+        intent_ref = db.scalar(
+            select(PaymentIntent).where(PaymentIntent.provider_order_id == provider_order_id)
+        )
+        if not intent_ref:
+            return {"received": True, "ignored": True}
+        # Keep lock order consistent with checkout creation (order, then intent) to avoid
+        # a webhook/retry deadlock. Recheck event id after the order lock for concurrent retries.
+        order = db.scalar(select(Order).where(Order.id == intent_ref.order_id).with_for_update())
+        if not order:
+            return {"received": True, "ignored": True}
+        intent = db.scalar(
+            select(PaymentIntent).where(PaymentIntent.id == intent_ref.id).with_for_update()
+        )
+        if not intent:
+            return {"received": True, "ignored": True}
+        if db.get(PaymentEvent, event_id):
+            return {"received": True, "duplicate": True}
+        db.add(
+            PaymentEvent(
+                provider_event_id=event_id,
+                order_id=order.id,
+                event_type=event_type,
+            )
+        )
+        if payment_status == "SUCCESS":
+            try:
+                amount = Decimal(str(payment["payment_amount"])) * 100
+                order_amount = Decimal(str(data["order"]["order_amount"])) * 100
+                currency = payment["payment_currency"]
+                order_currency = data["order"]["order_currency"]
+            except (KeyError, InvalidOperation, TypeError, ValueError):
+                db.rollback()
+                raise HTTPException(422, "Malformed payment amount") from None
+            if (
+                not amount.is_finite()
+                or not order_amount.is_finite()
+                or amount != intent.amount_paise
+                or order_amount != order.total_paise
+                or currency != "INR"
+                or order_currency != "INR"
+                or intent.currency != "INR"
+            ):
+                intent.status = "manual_review"
+            elif order.status == OrderStatus.PAID:
+                # A distinct successful payment ID after this order is already paid could
+                # represent a double capture. Record it for reconciliation instead of hiding it.
+                intent.status = "manual_review"
+            elif (
+                order.status != OrderStatus.AWAITING_PAYMENT or order.payment_deadline <= now_utc()
+            ):
+                # A valid late capture needs reconciliation/refund handling. Never silently
+                # attach it to an expired/reassigned order.
+                intent.status = "late_success"
+            elif not all(
+                (
+                    order.shipping_name,
+                    order.shipping_phone_e164,
+                    order.shipping_address,
+                    order.shipping_pincode,
+                )
+            ):
+                intent.status = "manual_review"
+            else:
+                intent.status = "paid"
+                order.status = OrderStatus.PAID
+                db.add(
+                    OutboxEvent(
+                        topic="order.paid",
+                        aggregate_id=order.id,
+                        payload={"order_id": str(order.id)},
+                    )
+                )
+        else:
+            if order.status == OrderStatus.AWAITING_PAYMENT:
+                intent.status = "failed" if payment_status == "FAILED" else "user_dropped"
+        db.commit()
+        return {"received": True, "duplicate": False}
+    except Exception:
+        db.rollback()
+        raise
+
+
 @app.post("/v1/webhooks/payments", tags=["payments"])
 async def payment_webhook(
     request: Request,
     x_provider_signature: Annotated[str | None, Header()] = None,
     db: Session = Depends(get_db),
 ):
+    if settings.app_env.lower() != "development":
+        raise HTTPException(404, "Not found")
     raw = await request.body()
     expected = hmac.new(settings.payment_webhook_secret.encode(), raw, hashlib.sha256).hexdigest()
     if not x_provider_signature or not hmac.compare_digest(expected, x_provider_signature):
