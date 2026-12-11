@@ -1190,12 +1190,14 @@ def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, m
                 "payment_status": "SUCCESS",
                 "payment_amount": 2500.50,
                 "payment_currency": "INR",
+                "payment_time": now_utc().isoformat(),
             },
         },
     }
     body = json.dumps(event, separators=(",", ":")).encode()
     timestamp = "2026-12-11T12:00:00+05:30"
     headers = {
+        "x-idempotency-key": "evt-checkout-success-01",
         "x-webhook-timestamp": timestamp,
         "x-webhook-signature": cashfree_webhook_signature(
             settings.cashfree_client_secret, timestamp, body
@@ -1212,6 +1214,7 @@ def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, m
     failed_event["data"]["payment"]["payment_status"] = "FAILED"
     failed_body = json.dumps(failed_event, separators=(",", ":")).encode()
     failed_headers = {
+        "x-idempotency-key": "evt-checkout-failure-01",
         "x-webhook-timestamp": timestamp,
         "x-webhook-signature": cashfree_webhook_signature(
             settings.cashfree_client_secret, timestamp, failed_body
@@ -1227,6 +1230,19 @@ def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, m
     duplicate = client.post("/v1/webhooks/payments/cashfree", content=body, headers=headers)
     assert paid.status_code == 200 and paid.json()["duplicate"] is False
     assert duplicate.status_code == 200 and duplicate.json()["duplicate"] is True
+    altered_event = json.loads(body)
+    altered_event["data"]["payment"]["payment_amount"] = 2500.51
+    altered_body = json.dumps(altered_event, separators=(",", ":")).encode()
+    altered_headers = {
+        **headers,
+        "x-webhook-signature": cashfree_webhook_signature(
+            settings.cashfree_client_secret, timestamp, altered_body
+        ),
+    }
+    altered = client.post(
+        "/v1/webhooks/payments/cashfree", content=altered_body, headers=altered_headers
+    )
+    assert altered.status_code == 200 and altered.json()["payload_mismatch"] is True
     with SessionLocal() as db:
         assert db.get(Order, order_id).status == OrderStatus.PAID
         assert (

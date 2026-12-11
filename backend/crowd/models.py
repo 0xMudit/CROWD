@@ -282,7 +282,13 @@ class PaymentEvent(Base):
     __tablename__ = "payment_events"
     provider_event_id: Mapped[str] = mapped_column(String(120), primary_key=True)
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"))
+    payment_intent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("payment_intents.id", ondelete="SET NULL"), index=True
+    )
+    provider_payment_id: Mapped[str | None] = mapped_column(String(80), index=True)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(80), index=True)
     event_type: Mapped[str] = mapped_column(String(40))
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -291,22 +297,117 @@ class PaymentEvent(Base):
 class PaymentIntent(Base):
     __tablename__ = "payment_intents"
     __table_args__ = (
+        UniqueConstraint("order_id", "attempt_number", name="uq_payment_intents_order_attempt"),
         UniqueConstraint("provider_order_id", name="uq_payment_intents_provider_order"),
         CheckConstraint("amount_paise > 0", name="ck_payment_intents_amount_positive"),
+        CheckConstraint("attempt_number > 0", name="ck_payment_intents_attempt_positive"),
         CheckConstraint(
             "status IN ('active', 'failed', 'user_dropped', 'paid', 'late_success', 'manual_review')",
             name="ck_payment_intents_status",
         ),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    order_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("orders.id", ondelete="RESTRICT"), unique=True
-    )
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"))
+    buyer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    attempt_number: Mapped[int] = mapped_column(Integer)
+    checkout_deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     provider: Mapped[str] = mapped_column(String(40))
     provider_order_id: Mapped[str] = mapped_column(String(45))
     amount_paise: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
     status: Mapped[str] = mapped_column(String(24), default="active", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc, server_default=func.now()
+    )
+
+
+class PaymentEventAnomaly(Base):
+    __tablename__ = "payment_event_anomalies"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider_event_id", "received_payload_hash", name="uq_payment_event_anomaly_digest"
+        ),
+        CheckConstraint("status IN ('open', 'resolved')", name="ck_payment_event_anomaly_status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    provider_event_id: Mapped[str] = mapped_column(String(120), index=True)
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    reason_code: Mapped[str] = mapped_column(String(48), index=True)
+    original_payload_hash: Mapped[str | None] = mapped_column(String(64))
+    received_payload_hash: Mapped[str] = mapped_column(String(64))
+    expected_amount_paise: Mapped[int | None] = mapped_column(Integer)
+    observed_amount_paise: Mapped[int | None] = mapped_column(Integer)
+    observed_currency: Mapped[str | None] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    resolution_code: Mapped[str | None] = mapped_column(String(48))
+
+
+class PaymentRefund(Base):
+    __tablename__ = "payment_refunds"
+    __table_args__ = (
+        UniqueConstraint("provider_refund_id", name="uq_payment_refunds_provider_id"),
+        UniqueConstraint("requester_id", "idempotency_key", name="uq_payment_refunds_request_key"),
+        CheckConstraint("amount_paise > 0", name="ck_payment_refunds_amount_positive"),
+        CheckConstraint(
+            "status IN ('requested', 'pending', 'pending_approval', 'on_hold', 'succeeded', 'cancelled', 'rejected', 'manual_review')",
+            name="ck_payment_refunds_status",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("orders.id", ondelete="RESTRICT"), index=True
+    )
+    payment_intent_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("payment_intents.id", ondelete="RESTRICT"), index=True
+    )
+    provider_refund_id: Mapped[str] = mapped_column(String(40))
+    provider_refund_reference: Mapped[str | None] = mapped_column(String(80))
+    requester_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    reason_code: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(24), default="requested", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc, server_default=func.now()
+    )
+
+
+class PaymentDispute(Base):
+    __tablename__ = "payment_disputes"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'merchant_won', 'merchant_lost', 'closed_other')",
+            name="ck_payment_disputes_status",
+        ),
+    )
+    provider_dispute_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("orders.id", ondelete="RESTRICT"), index=True
+    )
+    payment_intent_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("payment_intents.id", ondelete="RESTRICT"), index=True
+    )
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3))
+    reason_code: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(24), default="open", index=True)
+    previous_order_status: Mapped[str] = mapped_column(String(24))
+    respond_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=now_utc, server_default=func.now()
     )

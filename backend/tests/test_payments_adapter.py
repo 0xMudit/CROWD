@@ -161,3 +161,57 @@ def test_timeout_is_reported_without_leaking_provider_response(monkeypatch, cash
             customer_phone_e164="+919876543210",
             expires_at="2026-12-11T18:00:00+00:00",
         )
+
+
+def test_refund_uses_exact_amount_stable_idempotency_and_validates_response(
+    monkeypatch, cashfree_settings
+):
+    requests = []
+
+    def fake_urlopen(request, timeout):
+        requests.append(request)
+        return FakeResponse(
+            {
+                "refund_id": "cr0123456789abcdef0123456789abcdef",
+                "refund_amount": 1250.25,
+                "refund_currency": "INR",
+                "refund_status": "PENDING",
+                "cf_refund_id": "provider-ref-1",
+            }
+        )
+
+    monkeypatch.setattr("crowd.payments.urlopen", fake_urlopen)
+    provider = CashfreeProvider()
+    kwargs = {
+        "provider_order_id": "crowd_0123456789abcdef0123456789abcdef_1",
+        "provider_refund_id": "cr0123456789abcdef0123456789abcdef",
+        "amount_paise": 125025,
+    }
+    result = provider.create_refund(**kwargs)
+    provider.create_refund(**kwargs)
+    assert result == {"provider_refund_reference": "provider-ref-1", "status": "pending"}
+    assert json.loads(requests[0].data)["refund_amount"] == Decimal("1250.25")
+    assert requests[0].get_header("X-idempotency-key") == requests[1].get_header(
+        "X-idempotency-key"
+    )
+    assert requests[0].full_url.endswith("/orders/crowd_0123456789abcdef0123456789abcdef_1/refunds")
+
+
+def test_refund_response_must_match_amount_and_currency(monkeypatch, cashfree_settings):
+    monkeypatch.setattr(
+        "crowd.payments.urlopen",
+        lambda request, timeout: FakeResponse(
+            {
+                "refund_id": "refund123",
+                "refund_amount": 1.00,
+                "refund_currency": "USD",
+                "refund_status": "SUCCESS",
+            }
+        ),
+    )
+    with pytest.raises(PaymentProviderError, match="did not match"):
+        CashfreeProvider().create_refund(
+            provider_order_id="crowd_0123456789abcdef0123456789abcdef_1",
+            provider_refund_id="refund123",
+            amount_paise=100,
+        )

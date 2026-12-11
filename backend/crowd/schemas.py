@@ -222,6 +222,20 @@ class WebhookInput(BaseModel):
     currency: str = Field(default="INR", pattern=r"^INR$")
 
 
+class PaymentRefundInput(BaseModel):
+    payment_intent_id: UUID
+    amount_paise: int = Field(ge=100, le=2_000_000_000)
+    reason_code: Literal[
+        "late_success", "buyer_request", "seller_cancellation", "chargeback_resolution", "other"
+    ]
+
+
+class PaymentAnomalyResolutionInput(BaseModel):
+    resolution_code: Literal[
+        "duplicate_confirmed", "provider_status_confirmed", "refund_issued", "no_action"
+    ]
+
+
 class AuctionOutput(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
