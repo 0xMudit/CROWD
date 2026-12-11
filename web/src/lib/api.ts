@@ -179,7 +179,7 @@ export const api = {
     }),
   me: () => request<User>("/v1/me"),
   categories: () => request<Page<string>>("/v1/categories", { authenticated: false }),
-  auctions: (filters: { q?: string; category?: string; city?: string; page?: number } = {}) => {
+  auctions: (filters: { q?: string; category?: string; city?: string; ending_before?: string; page?: number; page_size?: number } = {}) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value !== undefined && value !== "") query.set(key, String(value));
