@@ -1,0 +1,35 @@
+name: Feature story
+description: Propose a user-visible CROWD capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Keep stories small enough for one reviewable pull request. Link a parent epic when applicable.
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      description: As a [user], I want [capability], so that [outcome].
+      placeholder: As a bidder, I want ... so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include normal, empty, failure, authorization, and retry behavior where relevant.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and design notes
+      description: Mention API, data, provider, privacy, or migration dependencies.
+  - type: textarea
+    id: contribution
+    attributes:
+      label: Contributor notes
+      description: Suggested first steps or boundaries that help implementation.
