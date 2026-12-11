@@ -235,7 +235,7 @@ function App() {
       {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
       {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} />}
       {sellerDashboardOpen && user && <SellerDashboard sellerId={user.id} onClose={() => setSellerDashboardOpen(false)} onEditDraft={(draft) => { setEditingDraft(draft); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} onCreateListing={() => { setEditingDraft(null); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} />}
-      {sellerWizardOpen && user && <SellerListingWizard ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} existingDraft={editingDraft} onClose={() => { setSellerWizardOpen(false); setEditingDraft(null); }} />}
+      {sellerWizardOpen && user && <SellerListingWizard ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} sellerKycMode={user.seller_kyc_mode} existingDraft={editingDraft} onClose={() => { setSellerWizardOpen(false); setEditingDraft(null); }} />}
     </div>
   );
 }

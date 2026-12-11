@@ -84,6 +84,41 @@ class VerificationChallenge(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SellerVerification(Base):
+    __tablename__ = "seller_verifications"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('not_started', 'pending', 'verified', 'rejected', 'expired', 'provider_timeout', 'manual_review')",
+            name="ck_seller_verification_status",
+        ),
+        CheckConstraint(
+            "retry_count >= 0 AND retry_count <= 3", name="ck_seller_verification_retries"
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(40), default="okyc")
+    provider_session_id: Mapped[str | None] = mapped_column(String(128), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="not_started", index=True)
+    reason_code: Mapped[str | None] = mapped_column(String(64))
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc
+    )
+
+
+class KycProviderEvent(Base):
+    __tablename__ = "kyc_provider_events"
+    event_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    provider_session_id: Mapped[str] = mapped_column(String(128), index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
 class Auction(Base):
     __tablename__ = "auctions"
     __table_args__ = (

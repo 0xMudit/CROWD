@@ -1,13 +1,24 @@
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
+import re
 import uuid
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -22,10 +33,12 @@ from crowd.models import (
     AuctionStatus,
     AuditLog,
     Bid,
+    KycProviderEvent,
     Order,
     OrderStatus,
     OutboxEvent,
     PaymentEvent,
+    SellerVerification,
     User,
     VerificationChallenge,
     Watchlist,
@@ -45,6 +58,12 @@ from crowd.schemas import (
     WebhookInput,
 )
 from crowd.security import create_access_token, current_user, hash_password, verify_password
+from crowd.seller_kyc import (
+    KycProviderError,
+    OkycProvider,
+    normalized_provider_status,
+    verify_webhook_signature,
+)
 from crowd.services import close_due_auctions, expire_unpaid_orders, next_bid_paise, place_bid
 from crowd.verification import (
     ChallengeRateLimited,
@@ -195,6 +214,8 @@ def readiness(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     if not settings.verification_delivery_ready:
         raise HTTPException(503, "Contact verification delivery is not configured")
+    if settings.app_env.lower() != "development" and not settings.seller_kyc_ready:
+        raise HTTPException(503, "Seller KYC provider is not configured")
     return {"status": "ready", "database": "ok"}
 
 
@@ -373,7 +394,17 @@ def login(data: LoginInput, db: Session = Depends(get_db)):
 
 
 @app.get("/v1/me", tags=["identity"])
-def me(user: User = Depends(current_user)):
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    verification = db.scalar(
+        select(SellerVerification).where(SellerVerification.user_id == user.id)
+    )
+    kyc_mode = (
+        "hosted"
+        if settings.seller_kyc_ready
+        else "development_demo"
+        if settings.app_env.lower() == "development"
+        else "unavailable"
+    )
     return {
         "id": str(user.id),
         "email": user.email,
@@ -381,6 +412,12 @@ def me(user: User = Depends(current_user)):
         "city": user.city,
         "pincode": user.pincode,
         "is_seller_verified": user.is_seller_verified,
+        "seller_verification_status": verification.status
+        if verification
+        else "verified"
+        if user.is_seller_verified
+        else "not_started",
+        "seller_kyc_mode": kyc_mode,
         "created_at": user.created_at.isoformat(),
     }
 
@@ -389,7 +426,7 @@ def me(user: User = Depends(current_user)):
 def demo_verify_seller(
     data: DemoSellerVerification, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
-    if settings.app_env != "development":
+    if settings.app_env.lower() != "development":
         raise HTTPException(404, "Not found")
     # Sandbox only: validate format, discard the PAN, and never persist identity documents.
     user.is_seller_verified = True
@@ -408,6 +445,175 @@ def demo_verify_seller(
         "is_seller_verified": True,
         "notice": "Development-only verification; no identity check was performed.",
     }
+
+
+@app.post("/v1/seller/verification/session", tags=["seller"])
+def start_seller_verification(
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    if not settings.seller_kyc_ready:
+        raise HTTPException(503, "Seller verification is temporarily unavailable")
+    if user.is_seller_verified:
+        return {"status": "verified", "is_seller_verified": True}
+    if not user.email_verified_at or not user.phone_verified_at or not user.phone_e164:
+        raise HTTPException(403, "Verify your email and mobile before starting seller verification")
+
+    verification = db.scalar(
+        select(SellerVerification).where(SellerVerification.user_id == user.id).with_for_update()
+    )
+    now = now_utc()
+    if (
+        verification
+        and verification.status == "pending"
+        and verification.expires_at
+        and verification.expires_at <= now
+    ):
+        verification.status = "expired"
+    if verification and verification.status == "pending":
+        try:
+            session_url = OkycProvider().resume_session(verification.provider_session_id)
+        except KycProviderError:
+            raise HTTPException(503, "Seller verification is temporarily unavailable") from None
+        return {"status": "pending", "session_url": session_url}
+    if verification and verification.status == "manual_review":
+        raise HTTPException(409, "Seller verification is under manual review")
+    if verification and verification.status == "verified":
+        return {"status": "verified", "is_seller_verified": True}
+    if (
+        verification
+        and verification.requested_at
+        and (now - verification.requested_at).total_seconds() < 60
+    ):
+        raise HTTPException(429, "Wait before retrying seller verification")
+    if verification and verification.retry_count >= 3:
+        raise HTTPException(429, "Seller verification retry limit reached")
+    if verification is None:
+        verification = SellerVerification(user_id=user.id, provider=settings.seller_kyc_provider)
+        db.add(verification)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Seller verification was started in another request") from None
+    retry = verification.retry_count
+    idempotency_attempt = (
+        0
+        if verification.status == "provider_timeout" and not verification.provider_session_id
+        else retry
+    )
+    verification.retry_count += 1
+    verification.status = "provider_timeout"
+    verification.requested_at = now
+    verification.reason_code = None
+    try:
+        hosted = OkycProvider().create_session(
+            str(user.id), user.email, user.phone_e164, idempotency_attempt
+        )
+    except KycProviderError:
+        db.commit()
+        logger.warning("Seller KYC provider unavailable (user_id=%s)", user.id)
+        raise HTTPException(
+            503, "Seller verification is temporarily unavailable; retry later"
+        ) from None
+    verification.provider_session_id = hosted.session_id
+    verification.status = "pending"
+    try:
+        verification.expires_at = (
+            datetime.fromisoformat(hosted.expires_at) if hosted.expires_at else None
+        )
+        if verification.expires_at and verification.expires_at.tzinfo is None:
+            verification.expires_at = verification.expires_at.replace(tzinfo=UTC)
+    except (ValueError, AttributeError, TypeError):
+        verification.expires_at = None
+    db.commit()
+    return {
+        "status": verification.status,
+        "session_url": hosted.url,
+        "expires_at": verification.expires_at,
+    }
+
+
+@app.get("/v1/seller/verification", tags=["seller"])
+def seller_verification_status(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    verification = db.scalar(
+        select(SellerVerification).where(SellerVerification.user_id == user.id)
+    )
+    if (
+        verification
+        and verification.status == "pending"
+        and verification.expires_at
+        and verification.expires_at <= now_utc()
+    ):
+        verification.status = "expired"
+        db.commit()
+    return {
+        "status": verification.status
+        if verification
+        else "verified"
+        if user.is_seller_verified
+        else "not_started",
+        "is_seller_verified": user.is_seller_verified,
+        "reason_code": verification.reason_code if verification else None,
+        "requested_at": verification.requested_at if verification else None,
+        "expires_at": verification.expires_at if verification else None,
+        "retry_count": verification.retry_count if verification else 0,
+    }
+
+
+@app.post("/v1/webhooks/kyc", tags=["webhooks"])
+async def seller_kyc_webhook(
+    request: Request,
+    db: Session = Depends(get_db),
+    signature: Annotated[str | None, Header(alias="OKYC-Signature")] = None,
+):
+    raw_body = await request.body()
+    if len(raw_body) > 64_000 or not verify_webhook_signature(raw_body, signature):
+        raise HTTPException(401, "Invalid provider signature")
+    try:
+        payload = json.loads(raw_body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(400, "Invalid provider event") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid provider event")
+    event_id = payload.get("id")
+    event_data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    event_object = event_data.get("object") if isinstance(event_data.get("object"), dict) else {}
+    session_id = event_object.get("id") or event_data.get("session_id")
+    if not isinstance(event_id, str) or not 1 <= len(event_id) <= 128:
+        raise HTTPException(400, "Invalid provider event")
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
+        raise HTTPException(400, "Invalid provider event")
+    if db.get(KycProviderEvent, event_id):
+        return {"received": True, "duplicate": True}
+    verification = db.scalar(
+        select(SellerVerification).where(SellerVerification.provider_session_id == session_id)
+    )
+    if not verification:
+        return {"received": True, "ignored": True}
+    try:
+        session = OkycProvider().get_session(session_id)
+        status, reason = normalized_provider_status(session)
+    except KycProviderError:
+        logger.warning("Seller KYC callback reconciliation unavailable")
+        raise HTTPException(503, "Provider event could not be reconciled") from None
+    # Verified is terminal. Other states only move forward according to a fresh provider read.
+    if verification.provider_session_id == session_id and verification.status != "verified":
+        verification.status = status
+        verification.reason_code = reason
+        verification.verified_at = now_utc() if status == "verified" else None
+        seller = db.get(User, verification.user_id)
+        if seller:
+            seller.is_seller_verified = status == "verified"
+    db.add(KycProviderEvent(event_id=event_id, provider_session_id=session_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return {"received": True, "duplicate": True}
+    return {"received": True}
 
 
 @app.post("/v1/auctions", status_code=201, tags=["auctions"])

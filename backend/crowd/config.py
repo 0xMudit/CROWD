@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     aws_sms_origination_identity: str | None = None
     aws_india_entity_id: str | None = None
     aws_india_template_id: str | None = None
+    seller_kyc_provider: str = "okyc"
+    okyc_api_base_url: str = "https://api.okyc.stream"
+    okyc_secret_key: str | None = None
+    okyc_workflow_id: str | None = None
+    okyc_webhook_secret: str | None = None
+    okyc_redirect_url: str | None = None
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @field_validator("jwt_secret", "payment_webhook_secret")
@@ -52,6 +58,20 @@ class Settings(BaseSettings):
                 self.aws_india_template_id,
             )
         )
+
+    @property
+    def seller_kyc_ready(self) -> bool:
+        if self.seller_kyc_provider != "okyc":
+            return False
+        if not self.okyc_api_base_url.startswith("https://"):
+            return False
+        if not all((self.okyc_secret_key, self.okyc_workflow_id, self.okyc_webhook_secret)):
+            return False
+        if len(self.okyc_webhook_secret.encode("utf-8")) < 32:
+            return False
+        if self.app_env.lower() == "development":
+            return self.okyc_secret_key.startswith("sk_test_")
+        return self.okyc_secret_key.startswith("sk_live_")
 
 
 settings = Settings()
