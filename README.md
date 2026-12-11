@@ -51,3 +51,11 @@ The outbox is persisted transactionally but has no external publisher yet. A pro
 ## Deliberate production gates
 
 Before a real launch: integrate a compliant payment provider and verify webhook replay behavior; implement OTP/email verification and identity/KYC using a certified provider; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, reconciliation/refunds/tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
+
+## Contributing
+
+CROWD accepts focused pull requests. Start with an open `Feature:` issue, comment before taking it, and submit a small PR that closes the issue. See [CONTRIBUTING.md](CONTRIBUTING.md), the [issue templates](.github/ISSUE_TEMPLATE), and [SECURITY.md](SECURITY.md) for development, review, and reporting guidance.
+
+## Roadmap
+
+The [GitHub issues](https://github.com/0xMudit/CROWD/issues) contain seven epics and the implementation stories beneath them. Begin with the web buyer journey, then move through seller trust, payments, event delivery, mobile, production safety, and the portfolio case study. Contributors can pick an unassigned issue; high-risk provider and privacy changes need a design comment before implementation.
