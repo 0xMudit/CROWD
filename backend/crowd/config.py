@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     jwt_issuer: str = "crowd-api"
     jwt_access_ttl_minutes: int = 15
     payment_webhook_secret: str
+    carrier_webhook_secret: str | None = None
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None
     cashfree_environment: str = "sandbox"

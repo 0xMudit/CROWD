@@ -6,7 +6,7 @@ import logging
 import re
 import uuid
 from contextlib import asynccontextmanager, suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import (
@@ -35,6 +35,7 @@ from crowd.models import (
     Bid,
     KycProviderEvent,
     Order,
+    OrderShipment,
     OrderStatus,
     OutboxEvent,
     PaymentDispute,
@@ -45,6 +46,7 @@ from crowd.models import (
     SellerReview,
     SellerReviewReport,
     SellerVerification,
+    ShipmentEvent,
     User,
     VerificationChallenge,
     Watchlist,
@@ -61,6 +63,7 @@ from crowd.schemas import (
     AuctionCreate,
     AuctionPatch,
     BidInput,
+    CarrierShipmentEvent,
     DemoSellerVerification,
     LoginInput,
     PaymentAnomalyResolutionInput,
@@ -70,6 +73,7 @@ from crowd.schemas import (
     SellerReviewInput,
     SellerReviewReportDecisionInput,
     SellerReviewReportInput,
+    ShipmentInput,
     ShippingInput,
     TokenOutput,
     VerificationInput,
@@ -224,6 +228,16 @@ def order_json(o: Order) -> dict:
             "total_paise": o.total_paise,
             "currency": "INR",
         },
+        "shipment": (
+            {
+                "carrier": o.shipment.carrier_name,
+                "tracking_reference": o.shipment.tracking_reference,
+                "status": o.shipment.status,
+                "updated_at": o.shipment.updated_at.isoformat() if o.shipment.updated_at else None,
+            }
+            if o.shipment
+            else None
+        ),
         "status": o.status.value,
         "shipping": {
             "full_name": o.shipping_name,
@@ -1502,6 +1516,261 @@ def create_payment_intent(
     }
 
 
+def _record_shipment_event(
+    db, shipment, *, event_id, status, payload_hash, occurred_at, apply_status=True
+):
+    sequence = shipment.event_sequence + 1
+    previous_hash = shipment.last_event_hash
+    event_hash = hashlib.sha256(
+        f"{previous_hash or ''}:{sequence}:{event_id}:{status}:{payload_hash}".encode()
+    ).hexdigest()
+    db.add(
+        ShipmentEvent(
+            provider_event_id=event_id,
+            shipment_id=shipment.id,
+            sequence_number=sequence,
+            status=status,
+            payload_hash=payload_hash,
+            previous_event_hash=previous_hash,
+            event_hash=event_hash,
+            occurred_at=occurred_at,
+        )
+    )
+    shipment.event_sequence = sequence
+    shipment.last_event_hash = event_hash
+    if apply_status:
+        shipment.status = status
+
+
+@app.put("/v1/orders/{order_id}/shipment", tags=["orders"])
+def update_shipment(
+    order_id: uuid.UUID,
+    data: ShipmentInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.seller_id != user.id:
+        raise HTTPException(403, "Only the seller can update shipment")
+    if order.status not in {OrderStatus.PAID, OrderStatus.SHIPPED}:
+        raise HTTPException(409, "A paid order is required before shipping")
+    if db.scalar(
+        select(PaymentDispute.provider_dispute_id).where(
+            PaymentDispute.order_id == order.id, PaymentDispute.status == "open"
+        )
+    ):
+        raise HTTPException(409, "An open payment dispute blocks shipment")
+    carrier = re.sub(r"\s+", "-", data.carrier_name.strip().lower())
+    shipment = db.scalar(
+        select(OrderShipment).where(OrderShipment.order_id == order.id).with_for_update()
+    )
+    if shipment and shipment.status in {"delivered", "exception", "lost"}:
+        raise HTTPException(409, "A terminal shipment cannot be replaced")
+    if not shipment:
+        shipment = OrderShipment(order_id=order.id, event_sequence=0)
+        db.add(shipment)
+    shipment.carrier_name = carrier[:40]
+    shipment.tracking_reference = data.tracking_reference.strip()
+    order.status = OrderStatus.SHIPPED
+    db.flush()
+    _record_shipment_event(
+        db,
+        shipment,
+        event_id=f"seller:{uuid.uuid4().hex}",
+        status="shipped",
+        payload_hash=hashlib.sha256(
+            f"{carrier}:{shipment.tracking_reference}".encode()
+        ).hexdigest(),
+        occurred_at=now_utc(),
+    )
+    db.add(
+        OutboxEvent(
+            topic="order.shipped", aggregate_id=order.id, payload={"order_id": str(order.id)}
+        )
+    )
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="order.shipment_created_or_updated",
+            entity_type="order",
+            entity_id=order.id,
+            metadata_json={"carrier": carrier, "tracking_reference": shipment.tracking_reference},
+        )
+    )
+    db.commit()
+    return order_json(order)
+
+
+@app.get("/v1/orders/{order_id}/shipment-events", tags=["orders"])
+def get_shipment_events(
+    order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    order = db.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if user.id not in (order.buyer_id, order.seller_id):
+        raise HTTPException(403, "Order is private")
+    shipment = db.scalar(select(OrderShipment).where(OrderShipment.order_id == order.id))
+    if not shipment:
+        return {"items": []}
+    events = db.scalars(
+        select(ShipmentEvent)
+        .where(ShipmentEvent.shipment_id == shipment.id)
+        .order_by(ShipmentEvent.sequence_number)
+    ).all()
+    return {
+        "items": [
+            {
+                "sequence": item.sequence_number,
+                "status": item.status,
+                "occurred_at": item.occurred_at,
+                "received_at": item.received_at,
+                "event_hash": item.event_hash,
+                "previous_event_hash": item.previous_event_hash,
+            }
+            for item in events
+        ]
+    }
+
+
+@app.get("/v1/moderation/shipment-exceptions", tags=["moderation"])
+def shipment_exception_queue(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    require_moderator(user)
+    shipments = db.scalars(
+        select(OrderShipment)
+        .where(OrderShipment.status.in_(["exception", "lost"]))
+        .order_by(OrderShipment.updated_at)
+    ).all()
+    return {
+        "items": [
+            {
+                "order_id": str(item.order_id),
+                "carrier": item.carrier_name,
+                "tracking_reference": item.tracking_reference,
+                "status": item.status,
+                "event_sequence": item.event_sequence,
+                "last_event_hash": item.last_event_hash,
+                "order_status": item.order.status.value,
+                "available_actions": ["request_refund", "contact_carrier", "resolve_tracking"],
+            }
+            for item in shipments
+        ]
+    }
+
+
+@app.post("/v1/webhooks/shipments/{carrier_name}", tags=["webhooks"])
+async def carrier_shipment_webhook(
+    carrier_name: str,
+    request: Request,
+    x_carrier_signature: Annotated[str | None, Header()] = None,
+    db: Session = Depends(get_db),
+):
+    secret = settings.carrier_webhook_secret
+    if not secret or len(secret.encode()) < 32:
+        raise HTTPException(503, "Carrier webhook is not configured")
+    chunks = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > 64 * 1024:
+            raise HTTPException(413, "Carrier event is too large")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    supplied = x_carrier_signature.removeprefix("sha256=") if x_carrier_signature else ""
+    if not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(401, "Invalid carrier signature")
+    try:
+        event = CarrierShipmentEvent.model_validate_json(raw)
+    except ValidationError:
+        raise HTTPException(422, "Malformed carrier event") from None
+    payload_hash = hashlib.sha256(raw).hexdigest()
+    previous = db.get(ShipmentEvent, event.event_id)
+    if previous:
+        if previous.payload_hash != payload_hash:
+            raise HTTPException(409, "Carrier event ID was reused with a different payload")
+        return {"received": True, "duplicate": True}
+    order = db.scalar(select(Order).where(Order.id == event.order_id).with_for_update())
+    if not order:
+        return {"received": True, "ignored": True}
+    shipment = db.scalar(
+        select(OrderShipment).where(OrderShipment.order_id == order.id).with_for_update()
+    )
+    if not shipment:
+        return {"received": True, "ignored": True}
+    if (
+        order.status != OrderStatus.SHIPPED
+        or shipment.carrier_name != re.sub(r"\s+", "-", carrier_name.strip().lower())
+        or shipment.tracking_reference != event.tracking_reference
+    ):
+        raise HTTPException(409, "Carrier event does not match the active shipment")
+    allowed = {
+        "shipped": {"in_transit", "delayed", "out_for_delivery", "delivered", "exception", "lost"},
+        "in_transit": {"delayed", "out_for_delivery", "delivered", "exception", "lost"},
+        "delayed": {"in_transit", "out_for_delivery", "delivered", "exception", "lost"},
+        "out_for_delivery": {"in_transit", "delivered", "exception", "lost"},
+        "exception": {"in_transit", "delayed", "delivered", "lost"},
+        "delivered": set(),
+        "lost": set(),
+    }
+    last_event = db.scalar(
+        select(ShipmentEvent)
+        .where(ShipmentEvent.shipment_id == shipment.id)
+        .order_by(ShipmentEvent.sequence_number.desc())
+        .limit(1)
+    )
+    if event.occurred_at and event.occurred_at > now_utc() + timedelta(minutes=5):
+        raise HTTPException(422, "Carrier event time is in the future")
+    stale_event = bool(
+        event.occurred_at
+        and last_event
+        and last_event.occurred_at
+        and event.occurred_at < last_event.occurred_at
+    )
+    if (
+        not stale_event
+        and event.status != shipment.status
+        and event.status not in allowed.get(shipment.status, set())
+    ):
+        raise HTTPException(409, "Carrier status transition is not allowed")
+    _record_shipment_event(
+        db,
+        shipment,
+        event_id=event.event_id,
+        status=event.status,
+        payload_hash=payload_hash,
+        occurred_at=event.occurred_at,
+        apply_status=not stale_event,
+    )
+    if event.status in {"exception", "lost"}:
+        db.add(
+            OutboxEvent(
+                topic="shipment.exception",
+                aggregate_id=order.id,
+                payload={"order_id": str(order.id), "status": event.status},
+            )
+        )
+    elif event.status == "delivered":
+        db.add(
+            OutboxEvent(
+                topic="shipment.carrier_delivered",
+                aggregate_id=order.id,
+                payload={"order_id": str(order.id)},
+            )
+        )
+    db.commit()
+    return {
+        "received": True,
+        "duplicate": False,
+        "stale": stale_event,
+        "status": shipment.status,
+    }
+
+
 @app.post("/v1/orders/{order_id}/mark-shipped", tags=["orders"])
 def mark_shipped(
     order_id: uuid.UUID,
@@ -1526,6 +1795,31 @@ def mark_shipped(
     if order.status != OrderStatus.PAID:
         raise HTTPException(409, "A paid order is required before shipping")
     order.status = OrderStatus.SHIPPED
+    shipment = db.scalar(
+        select(OrderShipment).where(OrderShipment.order_id == order.id).with_for_update()
+    )
+    if shipment:
+        shipment.carrier_name = "manual"
+        shipment.tracking_reference = tracking_code
+        shipment.status = "shipped"
+    else:
+        shipment = OrderShipment(
+            order_id=order.id,
+            carrier_name="manual",
+            tracking_reference=tracking_code,
+            status="shipped",
+            event_sequence=0,
+        )
+        db.add(shipment)
+    db.flush()
+    _record_shipment_event(
+        db,
+        shipment,
+        event_id=f"seller:{uuid.uuid4().hex}",
+        status="shipped",
+        payload_hash=hashlib.sha256(f"seller:{order.id}:{tracking_code}".encode()).hexdigest(),
+        occurred_at=now_utc(),
+    )
     db.add(
         OutboxEvent(
             topic="order.shipped",
@@ -1554,7 +1848,32 @@ def confirm_delivery(
         raise HTTPException(409, "An open payment dispute blocks delivery confirmation")
     if order.status != OrderStatus.SHIPPED:
         raise HTTPException(409, "Only shipped orders can be marked delivered")
+    shipment = db.scalar(
+        select(OrderShipment).where(OrderShipment.order_id == order.id).with_for_update()
+    )
+    if shipment and shipment.status in {"delayed", "exception", "lost"}:
+        raise HTTPException(409, "Shipment exception must be resolved before delivery confirmation")
     order.status = OrderStatus.DELIVERED
+    if shipment:
+        _record_shipment_event(
+            db,
+            shipment,
+            event_id=f"buyer:{uuid.uuid4().hex}",
+            status="delivered",
+            payload_hash=hashlib.sha256(
+                f"buyer:{user.id}:{order.id}:delivered".encode()
+            ).hexdigest(),
+            occurred_at=now_utc(),
+        )
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="order.delivery_confirmed",
+            entity_type="order",
+            entity_id=order.id,
+            metadata_json={"shipment_id": str(shipment.id) if shipment else None},
+        )
+    )
     db.add(
         OutboxEvent(
             topic="order.delivered", aggregate_id=order.id, payload={"order_id": str(order.id)}

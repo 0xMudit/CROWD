@@ -17,7 +17,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from crowd.database import Base
 
@@ -235,6 +235,50 @@ class Order(Base):
     shipping_pincode: Mapped[str | None] = mapped_column(String(6))
     payment_deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    shipment: Mapped["OrderShipment | None"] = relationship(back_populates="order", uselist=False)
+
+
+class OrderShipment(Base):
+    __tablename__ = "order_shipments"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_order_shipment_order"),
+        CheckConstraint(
+            "status IN ('shipped', 'in_transit', 'delayed', 'out_for_delivery', 'delivered', 'exception', 'lost')",
+            name="ck_order_shipment_status",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"))
+    carrier_name: Mapped[str] = mapped_column(String(40))
+    tracking_reference: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(24), default="shipped", index=True)
+    event_sequence: Mapped[int] = mapped_column(Integer, default=0)
+    last_event_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    order: Mapped[Order] = relationship(back_populates="shipment")
+
+
+class ShipmentEvent(Base):
+    __tablename__ = "shipment_events"
+    __table_args__ = (
+        UniqueConstraint("shipment_id", "sequence_number", name="uq_shipment_event_sequence"),
+    )
+    provider_event_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    shipment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("order_shipments.id", ondelete="RESTRICT"), index=True
+    )
+    sequence_number: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    previous_event_hash: Mapped[str | None] = mapped_column(String(64))
+    event_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class SellerReview(Base):

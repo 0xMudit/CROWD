@@ -216,6 +216,26 @@ class ShippingInput(BaseModel):
     pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
 
 
+class ShipmentInput(BaseModel):
+    carrier_name: str = Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9 ._-]+$")
+    tracking_reference: str = Field(min_length=4, max_length=100, pattern=r"^[A-Za-z0-9._/-]+$")
+
+
+class CarrierShipmentEvent(BaseModel):
+    event_id: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._:-]+$")
+    order_id: UUID
+    tracking_reference: str = Field(min_length=4, max_length=100)
+    status: Literal["in_transit", "delayed", "out_for_delivery", "delivered", "exception", "lost"]
+    occurred_at: datetime | None = None
+
+    @field_validator("occurred_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Carrier event time must include a timezone")
+        return value
+
+
 class WebhookInput(BaseModel):
     event_id: str = Field(min_length=1, max_length=120)
     event_type: str
