@@ -4,6 +4,8 @@ import { api, ApiError, type Auction, type AuctionDraftInput } from '../lib/api'
 type Fields = { title: string; description: string; category: string; condition: string; imageUrls: string; city: string; pincode: string; startingPrice: string; reservePrice: string; startAt: string; endAt: string };
 type Stage = 'form' | 'preview' | 'published';
 const CONDITIONS = [{ value: 'new', label: 'New' }, { value: 'like_new', label: 'Like new' }, { value: 'good', label: 'Good' }, { value: 'fair', label: 'Fair' }, { value: 'collectible', label: 'Collectible' }];
+const FIELD_IDS: Record<keyof Fields, string> = { title: 'listing-title', description: 'listing-description', category: 'listing-category', condition: 'listing-condition', imageUrls: 'listing-images', city: 'listing-city', pincode: 'listing-pincode', startingPrice: 'listing-start-price', reservePrice: 'listing-reserve-price', startAt: 'listing-start', endAt: 'listing-end' };
+const FIELD_LABELS: Record<keyof Fields, string> = { title: 'Title', description: 'Description', category: 'Category', condition: 'Condition', imageUrls: 'Image links', city: 'City', pincode: 'PIN code', startingPrice: 'Starting price', reservePrice: 'Reserve price', startAt: 'Start time', endAt: 'End time' };
 
 function localDateTime(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -82,6 +84,7 @@ function formatMoney(paise: number): string { return new Intl.NumberFormat('en-I
 
 export default function SellerListingWizard({ ownerId, categories, isSellerVerified, existingDraft, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; existingDraft?: Auction | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => existingDraft ? { fields: fieldsFromAuction(existingDraft), draftId: existingDraft.id } : readSaved(ownerId, categories[0] ?? 'collectibles'));
   const [fields, setFields] = useState<Fields>(saved.fields);
   const [draftId, setDraftId] = useState<string | null>(saved.draftId);
@@ -95,6 +98,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => { try { sessionStorage.setItem(`crowd:seller-draft:${ownerId}`, JSON.stringify({ fields, draftId })); } catch { /* The draft remains in component memory if session storage is unavailable. */ } }, [ownerId, fields, draftId]);
+  useEffect(() => { if (Object.keys(errors).length) errorSummary.current?.focus(); }, [errors]);
 
   function change(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
     const { name, value } = event.target;
@@ -115,7 +119,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
     if (!verified) { setMessage('Complete development demo verification before saving a listing.'); return; }
     const result = validate(fields);
     setErrors(result.errors);
-    if (!result.payload) { setMessage('Review the highlighted fields before saving your draft.'); return; }
+    if (!result.payload) { setMessage(''); return; }
     setBusy(true);
     try {
       const auction = draftId ? await api.updateAuction(draftId, result.payload) : await api.createAuction(result.payload);
@@ -125,7 +129,7 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
         const next: Record<string, string> = {};
         const fieldNames: Record<string, string> = { image_urls: 'imageUrls', starting_price_paise: 'startingPrice', reserve_price_paise: 'reservePrice', start_at: 'startAt', end_at: 'endAt' };
         for (const detail of reason.details ?? []) if (detail.field) next[fieldNames[detail.field] ?? detail.field] = detail.message ?? 'Please review this field.';
-        setErrors(next); setMessage(reason.message);
+        setErrors(next); setMessage(Object.keys(next).length ? '' : reason.message);
       } else setMessage('The draft could not be saved. Your entries are still here; try again.');
     } finally { setBusy(false); }
   }
@@ -139,26 +143,28 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
   }
 
   const imageUrls = fields.imageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
-  const field = (name: keyof Fields) => errors[name] && <small className="seller-field-error" role="alert">{errors[name]}</small>;
+  const field = (name: keyof Fields) => errors[name] && <small id={`seller-error-${name}`} className="seller-field-error">{errors[name]}</small>;
+  const fieldProps = (name: keyof Fields) => errors[name] ? { 'aria-invalid': true as const, 'aria-describedby': `seller-error-${name}` } : {};
   return (
     <dialog ref={dialog} className="seller-wizard-dialog" aria-labelledby="seller-wizard-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="seller-wizard-close icon-button" aria-label="Close listing wizard" onClick={() => dialog.current?.close()}>×</button>
       <p className="eyebrow">SELL WITH CROWD</p><h2 id="seller-wizard-title">{stage === 'published' ? 'Your find is live.' : stage === 'preview' ? 'Take one last look.' : 'List something good.'}</h2>
       {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>For this development sandbox only, run demo verification. No real identity check is performed. Never enter a real PAN here.</p></div><button type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run demo verification'}</button></div>}
+      {Object.keys(errors).length > 0 && stage === 'form' && <div ref={errorSummary} className="seller-validation-summary" role="alert" tabIndex={-1}><strong>Review {Object.keys(errors).length} field{Object.keys(errors).length === 1 ? '' : 's'} before saving.</strong><ul>{(Object.keys(errors) as (keyof Fields)[]).map((name) => <li key={name}><a href={`#${FIELD_IDS[name]}`} onClick={(event) => { event.preventDefault(); document.getElementById(FIELD_IDS[name])?.focus(); }}>{FIELD_LABELS[name]}: {errors[name]}</a></li>)}</ul></div>}
       {message && <p className="form-message form-error" role="alert">{message}</p>}{notice && <p className="form-message form-success" role="status">{notice}</p>}
       {stage === 'form' && <form className="seller-listing-form" onSubmit={saveDraft} noValidate>
         <div className="seller-form-grid">
-          <label className="seller-wide" htmlFor="listing-title">Listing title<input id="listing-title" name="title" value={fields.title} onChange={change} maxLength={140} placeholder="A little detail makes it memorable" />{field('title')}</label>
-          <label className="seller-wide" htmlFor="listing-description">Description<textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." />{field('description')}</label>
-          <label htmlFor="listing-category">Category<select id="listing-category" name="category" value={fields.category} onChange={change}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</select>{field('category')}</label>
-          <label htmlFor="listing-condition">Condition<select id="listing-condition" name="condition" value={fields.condition} onChange={change}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</select>{field('condition')}</label>
-          <label className="seller-wide" htmlFor="listing-images">Image links<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" />{field('imageUrls')}</label>
-          <label htmlFor="listing-city">City<input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" />{field('city')}</label>
-          <label htmlFor="listing-pincode">PIN code<input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" />{field('pincode')}</label>
-          <label htmlFor="listing-start-price">Starting price (₹)<input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" />{field('startingPrice')}</label>
-          <label htmlFor="listing-reserve-price">Reserve (optional, ₹)<input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" />{field('reservePrice')}</label>
-          <label htmlFor="listing-start">Starts at<input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} />{field('startAt')}</label>
-          <label htmlFor="listing-end">Ends at<input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} />{field('endAt')}</label>
+          <label className="seller-wide" htmlFor="listing-title">Listing title<input id="listing-title" name="title" value={fields.title} onChange={change} maxLength={140} placeholder="A little detail makes it memorable" {...fieldProps('title')} />{field('title')}</label>
+          <label className="seller-wide" htmlFor="listing-description">Description<textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." {...fieldProps('description')} />{field('description')}</label>
+          <label htmlFor="listing-category">Category<select id="listing-category" name="category" value={fields.category} onChange={change} {...fieldProps('category')}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</select>{field('category')}</label>
+          <label htmlFor="listing-condition">Condition<select id="listing-condition" name="condition" value={fields.condition} onChange={change} {...fieldProps('condition')}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</select>{field('condition')}</label>
+          <label className="seller-wide" htmlFor="listing-images">Image links<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</label>
+          <label htmlFor="listing-city">City<input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" {...fieldProps('city')} />{field('city')}</label>
+          <label htmlFor="listing-pincode">PIN code<input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</label>
+          <label htmlFor="listing-start-price">Starting price (₹)<input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</label>
+          <label htmlFor="listing-reserve-price">Reserve (optional, ₹)<input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" {...fieldProps('reservePrice')} />{field('reservePrice')}</label>
+          <label htmlFor="listing-start">Starts at<input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} {...fieldProps('startAt')} />{field('startAt')}</label>
+          <label htmlFor="listing-end">Ends at<input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} {...fieldProps('endAt')} />{field('endAt')}</label>
         </div>
         <div className="seller-wizard-actions"><span>Save as a private draft first. Publish after you review it.</span><button className="button button-dark" disabled={busy || !verified}>{busy ? 'Saving draft…' : draftId ? 'Update draft & preview' : 'Save draft & preview'} <span aria-hidden="true">↗</span></button></div>
       </form>}

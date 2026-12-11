@@ -93,7 +93,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
           <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'}</p>
           <button className="detail-watch-button" aria-pressed={isWatching} disabled={watchBusy} onClick={onToggleWatch}>{watchBusy ? 'Updating saved items…' : isWatching ? '♥ Saved to your watchlist' : '♡ Save this auction'}</button>
           <div className="auction-detail-price"><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING PRICE'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong><span>{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div>
-          <p className={`reserve-status reserve-${auction.reserve_status ?? 'unknown'}`} aria-label="Reserve status">{reserveText}</p>
+          <p className={`reserve-status reserve-${auction.reserve_status ?? 'unknown'}`}>{reserveText}</p>
           <div className="auction-detail-end"><span>AUCTION ENDS</span><strong>{time(auction.end_at)}</strong><small>The auction server decides when bidding closes.</small></div>
           <form className="bid-form" onSubmit={submit}>
             <label htmlFor="bid-amount">Your bid (₹)</label>
