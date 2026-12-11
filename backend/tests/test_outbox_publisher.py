@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import timedelta
 
 import pytest
 from crowd import outbox_publisher
@@ -44,6 +45,7 @@ def _event() -> uuid.UUID:
                 topic="auction.test",
                 aggregate_id=uuid.uuid4(),
                 payload={"auction_id": str(uuid.uuid4())},
+                next_attempt_at=now_utc() - timedelta(minutes=1),
             )
         )
     return event_id
@@ -131,6 +133,40 @@ def test_exhausted_publish_attempt_becomes_visible_dead_letter(monkeypatch):
         assert event.dead_lettered_at is not None
         assert event.last_error_code == "TimeoutError"
         assert event.published_at is None
+    finally:
+        with SessionLocal.begin() as db:
+            db.query(OutboxEvent).filter_by(id=event_id).delete()
+
+
+def test_queue_outage_recovers_after_backoff_and_publishes_same_event(monkeypatch):
+    event_id = _event()
+    attempts = 0
+
+    class Queue:
+        def send_message(self, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                error = RuntimeError("local queue outage")
+                error.response = {"Error": {"Code": "ServiceUnavailable"}}
+                raise error
+            return {"MessageId": "recovered-message"}
+
+    monkeypatch.setattr(settings, "outbox_sqs_queue_url", "https://sqs.example/queue")
+    monkeypatch.setattr(settings, "outbox_max_attempts", 3)
+    queue = Queue()
+    _, first_failures = outbox_publisher.publish_tick(queue, 100)
+    assert first_failures >= 1
+    with SessionLocal.begin() as db:
+        row = db.get(OutboxEvent, event_id)
+        row.next_attempt_at = now_utc() - timedelta(minutes=1)
+    published, _ = outbox_publisher.publish_tick(queue, 100)
+    assert published >= 1
+    event = _read_and_delete(event_id)
+    try:
+        assert event.published_at is not None
+        assert event.attempt_count == 2
+        assert event.queue_message_id == "recovered-message"
     finally:
         with SessionLocal.begin() as db:
             db.query(OutboxEvent).filter_by(id=event_id).delete()

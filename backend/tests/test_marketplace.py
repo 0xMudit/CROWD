@@ -33,8 +33,15 @@ from sqlalchemy import text
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app) as test_client:
-        yield test_client
+    # Integration tests invoke settlement explicitly; an embedded worker races tests that
+    # backdate auction/order deadlines and makes the expected winner nondeterministic.
+    enabled_before = settings.settlement_worker_enabled
+    settings.settlement_worker_enabled = False
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        settings.settlement_worker_enabled = enabled_before
 
 
 @pytest.fixture(autouse=True)
