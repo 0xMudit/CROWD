@@ -78,6 +78,26 @@ class VerificationResendInput(BaseModel):
         return value.strip().lower()
 
 
+class NotificationPreferenceInput(BaseModel):
+    category: Literal["bidding", "orders", "shipping", "security"]
+    email_enabled: bool
+    push_enabled: bool
+    in_app_enabled: bool
+
+
+class PushDeviceInput(BaseModel):
+    platform: Literal["ios", "android"]
+    device_token: str = Field(min_length=20, max_length=4096)
+
+    @field_validator("device_token")
+    @classmethod
+    def normalize_device_token(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(char.isspace() for char in value):
+            raise ValueError("Device token is invalid")
+        return value
+
+
 class TokenOutput(BaseModel):
     access_token: str
     token_type: str = "bearer"

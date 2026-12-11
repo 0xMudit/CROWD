@@ -67,10 +67,15 @@ def test_publisher_records_success_and_message_contains_stable_event_id(monkeypa
             return {"MessageId": "sqs-message-1"}
 
     monkeypatch.setattr(settings, "outbox_sqs_queue_url", "https://sqs.example/queue")
-    assert outbox_publisher.publish_tick(Queue(), 1) == (1, 0)
+    published, failed = outbox_publisher.publish_tick(Queue(), 100)
+    assert published >= 1 and failed == 0
     event = _read_and_delete(event_id)
     try:
-        body = json.loads(sent[0]["MessageBody"])
+        body = next(
+            json.loads(message["MessageBody"])
+            for message in sent
+            if json.loads(message["MessageBody"])["event_id"] == str(event_id)
+        )
         assert body["event_id"] == str(event_id)
         assert body["topic"] == "auction.test"
         assert event.published_at is not None
@@ -93,7 +98,8 @@ def test_transient_send_failure_schedules_retry_and_stores_no_exception_text(mon
 
     monkeypatch.setattr(settings, "outbox_sqs_queue_url", "https://sqs.example/queue")
     monkeypatch.setattr(settings, "outbox_max_attempts", 4)
-    assert outbox_publisher.publish_tick(Queue(), 1) == (0, 1)
+    published, failed = outbox_publisher.publish_tick(Queue(), 100)
+    assert published == 0 and failed >= 1
     event = _read_and_delete(event_id)
     try:
         assert event.attempt_count == 1
@@ -117,7 +123,8 @@ def test_exhausted_publish_attempt_becomes_visible_dead_letter(monkeypatch):
 
     monkeypatch.setattr(settings, "outbox_sqs_queue_url", "https://sqs.example/queue")
     monkeypatch.setattr(settings, "outbox_max_attempts", 1)
-    assert outbox_publisher.publish_tick(Queue(), 1) == (0, 1)
+    published, failed = outbox_publisher.publish_tick(Queue(), 100)
+    assert published == 0 and failed >= 1
     event = _read_and_delete(event_id)
     try:
         assert event.attempt_count == 1

@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,9 @@ from crowd.models import (
     AuditLog,
     Bid,
     KycProviderEvent,
+    Notification,
+    NotificationDelivery,
+    NotificationPreference,
     Order,
     OrderShipment,
     OrderStatus,
@@ -43,6 +47,7 @@ from crowd.models import (
     PaymentEventAnomaly,
     PaymentIntent,
     PaymentRefund,
+    PushDevice,
     SellerReview,
     SellerReviewReport,
     SellerVerification,
@@ -67,8 +72,10 @@ from crowd.schemas import (
     CarrierShipmentEvent,
     DemoSellerVerification,
     LoginInput,
+    NotificationPreferenceInput,
     PaymentAnomalyResolutionInput,
     PaymentRefundInput,
+    PushDeviceInput,
     RegisterInput,
     SellerReviewDecisionInput,
     SellerReviewInput,
@@ -328,6 +335,44 @@ def outbox_health(db: Session = Depends(get_db)):
     }
 
 
+@app.get("/health/notifications", tags=["operations"])
+def notification_health(db: Session = Depends(get_db)):
+    pending = db.scalar(
+        select(func.count())
+        .select_from(NotificationDelivery)
+        .where(NotificationDelivery.status == "pending")
+    )
+    dead_lettered = db.scalar(
+        select(func.count())
+        .select_from(NotificationDelivery)
+        .where(NotificationDelivery.status == "dead_lettered")
+    )
+    heartbeat = db.scalar(
+        select(WorkerHeartbeat)
+        .where(WorkerHeartbeat.worker_name.like("notifications-%"))
+        .order_by(WorkerHeartbeat.last_tick_at.desc())
+        .limit(1)
+    )
+    healthy = False
+    age = None
+    if heartbeat:
+        tick = heartbeat.last_tick_at
+        if tick.tzinfo is None:
+            tick = tick.replace(tzinfo=UTC)
+        age = max(0, int((now_utc() - tick).total_seconds()))
+        healthy = (
+            age <= max(30, settings.notification_worker_poll_seconds * 4)
+            and heartbeat.consecutive_failures == 0
+        )
+    return {
+        "status": "healthy" if healthy else "unhealthy",
+        "pending_count": pending or 0,
+        "dead_letter_count": dead_lettered or 0,
+        "worker_age_seconds": age,
+        "last_error_code": heartbeat.last_error_code if heartbeat else None,
+    }
+
+
 def start_contact_verification(
     db: Session,
     user: User,
@@ -529,6 +574,171 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         "seller_kyc_mode": kyc_mode,
         "created_at": user.created_at.isoformat(),
     }
+
+
+@app.get("/v1/me/notification-preferences", tags=["notifications"])
+def get_notification_preferences(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = {
+        row.category: row
+        for row in db.scalars(
+            select(NotificationPreference).where(NotificationPreference.user_id == user.id)
+        ).all()
+    }
+    categories = ("bidding", "orders", "shipping", "security")
+    return {
+        "items": [
+            {
+                "category": category,
+                "email_enabled": rows[category].email_enabled
+                if category in rows
+                else category == "security",
+                "push_enabled": rows[category].push_enabled if category in rows else False,
+                "in_app_enabled": rows[category].in_app_enabled if category in rows else True,
+                "required": category == "security",
+            }
+            for category in categories
+        ]
+    }
+
+
+@app.put("/v1/me/notification-preferences", tags=["notifications"])
+def update_notification_preference(
+    data: NotificationPreferenceInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if data.category == "security" and not (data.email_enabled and data.in_app_enabled):
+        raise HTTPException(400, "Required security notices must remain enabled")
+    db.execute(
+        pg_insert(NotificationPreference)
+        .values(
+            user_id=user.id,
+            category=data.category,
+            email_enabled=data.email_enabled,
+            push_enabled=data.push_enabled,
+            in_app_enabled=data.in_app_enabled,
+        )
+        .on_conflict_do_update(
+            index_elements=["user_id", "category"],
+            set_={
+                "email_enabled": data.email_enabled,
+                "push_enabled": data.push_enabled,
+                "in_app_enabled": data.in_app_enabled,
+                "updated_at": now_utc(),
+            },
+        )
+    )
+    db.commit()
+    return {
+        "category": data.category,
+        "email_enabled": data.email_enabled,
+        "push_enabled": data.push_enabled,
+        "in_app_enabled": data.in_app_enabled,
+    }
+
+
+@app.get("/v1/me/notifications", tags=["notifications"])
+def list_notifications(
+    unread_only: bool = False,
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    preferences = db.scalars(
+        select(NotificationPreference).where(NotificationPreference.user_id == user.id)
+    ).all()
+    disabled = [item.category for item in preferences if not item.in_app_enabled]
+    query = select(Notification).where(
+        Notification.user_id == user.id,
+        (~Notification.category.in_(disabled) | Notification.required) if disabled else True,
+    )
+    if unread_only:
+        query = query.where(Notification.read_at.is_(None))
+    rows = db.scalars(query.order_by(Notification.created_at.desc()).limit(limit)).all()
+    return {
+        "items": [
+            {
+                "id": str(item.id),
+                "category": item.category,
+                "title": item.title,
+                "body": item.body,
+                "required": item.required,
+                "created_at": item.created_at,
+                "read_at": item.read_at,
+            }
+            for item in rows
+        ]
+    }
+
+
+@app.post("/v1/me/notifications/{notification_id}/read", tags=["notifications"])
+def mark_notification_read(
+    notification_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    notification = db.scalar(
+        select(Notification).where(
+            Notification.id == notification_id, Notification.user_id == user.id
+        )
+    )
+    if not notification:
+        raise HTTPException(404, "Notification not found")
+    if notification.read_at is None:
+        notification.read_at = now_utc()
+        db.commit()
+    return {"id": str(notification.id), "read_at": notification.read_at}
+
+
+@app.post("/v1/me/push-devices", status_code=201, tags=["notifications"])
+def register_notification_device(
+    data: PushDeviceInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if not user.phone_verified_at:
+        raise HTTPException(403, "Verify your mobile number before registering a device")
+    try:
+        import boto3
+
+        from crowd.notifications import register_push_device
+
+        sns = boto3.client("sns", region_name=settings.aws_region)
+        device_id = register_push_device(db, user, data.platform, data.device_token, sns)
+        db.commit()
+    except PermissionError as error:
+        db.rollback()
+        raise HTTPException(409, "This device is registered to another account") from error
+    except Exception as error:
+        db.rollback()
+        logger.warning("Push device registration failed (%s)", type(error).__name__)
+        raise HTTPException(503, "Push device registration is unavailable") from error
+    return {"id": str(device_id), "registered": True}
+
+
+@app.delete("/v1/me/push-devices/{device_id}", tags=["notifications"])
+def remove_notification_device(
+    device_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    device = db.scalar(
+        select(PushDevice).where(PushDevice.id == device_id, PushDevice.user_id == user.id)
+    )
+    if not device:
+        raise HTTPException(404, "Push device not found")
+    device.enabled = False
+    endpoint_arn = device.endpoint_arn
+    db.commit()
+    try:
+        import boto3
+
+        boto3.client("sns", region_name=settings.aws_region).set_endpoint_attributes(
+            EndpointArn=endpoint_arn, Attributes={"Enabled": "false"}
+        )
+    except Exception as error:  # noqa: BLE001 - local suppression remains authoritative
+        logger.warning("Push endpoint disable failed (%s)", type(error).__name__)
+    return {"removed": True}
 
 
 @app.post("/v1/seller/verification/demo", tags=["seller"])
@@ -1271,6 +1481,36 @@ def moderation_outbox_dead_letters(
                 "created_at": event.created_at,
             }
             for event in rows
+        ]
+    }
+
+
+@app.get("/v1/moderation/notification-deliveries", tags=["moderation"])
+def moderation_notification_deliveries(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    rows = db.execute(
+        select(NotificationDelivery, Notification)
+        .join(Notification, Notification.id == NotificationDelivery.notification_id)
+        .where(NotificationDelivery.status == "dead_lettered")
+        .order_by(NotificationDelivery.next_attempt_at.desc(), NotificationDelivery.id)
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "delivery_id": str(delivery.id),
+                "notification_id": str(notification.id),
+                "user_id": str(notification.user_id),
+                "category": notification.category,
+                "channel": delivery.channel,
+                "attempt_count": delivery.attempt_count,
+                "last_error_code": delivery.last_error_code,
+            }
+            for delivery, notification in rows
         ]
     }
 

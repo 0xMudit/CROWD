@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from crowd.config import settings
-from crowd.models import User, VerificationChallenge, now_utc
+from crowd.models import OutboxEvent, User, VerificationChallenge, now_utc
 
 logger = logging.getLogger(__name__)
 CHALLENGE_TTL = timedelta(minutes=10)
@@ -245,6 +245,13 @@ def verify_challenge(db: Session, flow_id: uuid.UUID, channel: str, code: str) -
         user.email_verified_at = now
     else:
         user.phone_verified_at = now
+    db.add(
+        OutboxEvent(
+            topic="account.security_notice",
+            aggregate_id=user.id,
+            payload={"user_id": str(user.id), "kind": "contact_verified"},
+        )
+    )
     db.commit()
     db.refresh(user)
     return user

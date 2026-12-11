@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import exists, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from crowd.models import (
@@ -40,6 +41,41 @@ def next_bid_paise(auction: Auction) -> int | None:
 
 def _outbox(db: Session, topic: str, aggregate_id: uuid.UUID, payload: dict) -> None:
     db.add(OutboxEvent(topic=topic, aggregate_id=aggregate_id, payload=payload))
+
+
+def queue_ending_soon_events(db: Session, limit: int = 100) -> int:
+    """Queue one deterministic notice event per active auction nearing its end."""
+    now = now_utc()
+    auctions = db.scalars(
+        select(Auction)
+        .where(
+            Auction.status == AuctionStatus.ACTIVE,
+            Auction.end_at > now,
+            Auction.end_at <= now + timedelta(minutes=10),
+        )
+        .order_by(Auction.end_at, Auction.id)
+        .limit(limit)
+    ).all()
+    created = 0
+    for auction in auctions:
+        event_id = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"crowd:auction-ending-soon:{auction.id}:{auction.end_at.isoformat()}",
+        )
+        result = db.scalar(
+            insert(OutboxEvent)
+            .values(
+                id=event_id,
+                topic="auction.ending_soon",
+                aggregate_id=auction.id,
+                payload={"auction_id": str(auction.id)},
+            )
+            .on_conflict_do_nothing(index_elements=["id"])
+            .returning(OutboxEvent.id)
+        )
+        created += result is not None
+    db.commit()
+    return created
 
 
 def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: str) -> dict:
