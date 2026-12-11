@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type Auction } from '../lib/api';
+import AuctionDetail from './AuctionDetail';
 
 const PAGE_SIZE = 12;
 type Filters = { q: string; category: string; city: string; ending: string; page: number };
@@ -47,7 +48,7 @@ function remaining(endAt: string): string {
   return `${Math.max(1, minutes)}m left`;
 }
 
-export default function AuctionBrowser({ categories, onSignIn }: { categories: string[]; onSignIn: () => void }) {
+export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }: { categories: string[]; isAuthenticated: boolean; onSignIn: () => void }) {
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [searchDraft, setSearchDraft] = useState(filters.q);
   const [cityDraft, setCityDraft] = useState(filters.city);
@@ -55,11 +56,13 @@ export default function AuctionBrowser({ categories, onSignIn }: { categories: s
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [selectedAuctionId, setSelectedAuctionId] = useState(() => new URLSearchParams(window.location.search).get('auction'));
 
   useEffect(() => {
     const onPopState = () => {
       const next = readFilters();
       setFilters(next); setSearchDraft(next.q); setCityDraft(next.city);
+      setSelectedAuctionId(new URLSearchParams(window.location.search).get('auction'));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -86,6 +89,21 @@ export default function AuctionBrowser({ categories, onSignIn }: { categories: s
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     update({ q: searchDraft.trim(), city: cityDraft.trim(), page: 1 });
+  }
+
+  function openAuction(id: string) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('auction', id);
+    window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+    setSelectedAuctionId(id);
+  }
+
+  function closeAuction() {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('auction');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    setSelectedAuctionId(null);
   }
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -116,10 +134,11 @@ export default function AuctionBrowser({ categories, onSignIn }: { categories: s
           {auction.image_urls[0] && <img src={auction.image_urls[0]} alt={auction.title} loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
           <span className="auction-category">{auction.category.replaceAll('_', ' ')}</span>
         </div>
-        <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><button onClick={onSignIn}>Bid now <span aria-hidden="true">↗</span></button></div></div>
+        <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><button onClick={() => openAuction(auction.id)}>View & bid <span aria-hidden="true">↗</span></button></div></div>
       </article>)}</div>}
       {!loading && !error && items.length === 0 && <div className="auction-message"><span aria-hidden="true">✳</span><h3>No live auctions found.</h3><p>Try another search or category. New finds land here as sellers list them.</p>{(filters.q || filters.city || filters.category || filters.ending) && <button onClick={() => { setSearchDraft(''); setCityDraft(''); update({ q: '', city: '', category: '', ending: '', page: 1 }); }}>Clear filters</button>}</div>}
       {!loading && !error && pages > 1 && <nav className="auction-pagination" aria-label="Auction pages"><button disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 })}>← Previous</button><span>Page {filters.page} of {pages}</span><button disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 })}>Next →</button></nav>}
+      {selectedAuctionId && <AuctionDetail id={selectedAuctionId} isAuthenticated={isAuthenticated} onSignIn={onSignIn} onClose={closeAuction} />}
     </section>
   );
 }

@@ -74,6 +74,19 @@ def test_bid_increments_change_at_documented_price_bands():
     assert bid_increment_paise(100_000_000) == 500_000
 
 
+def test_auction_detail_exposes_seller_and_reserve_status_without_reserve_price(client):
+    seller, seller_headers = register(client, "details-seller@example.com", "Details Seller")
+    _, buyer_headers = register(client, "details-buyer@example.com", "Details Buyer")
+    auction_id = create_auction(client, seller_headers, reserve=3_000_000)
+
+    detail = client.get(f"/v1/auctions/{auction_id}", headers=buyer_headers)
+
+    assert detail.status_code == 200
+    assert detail.json()["seller_display_name"] == seller["display_name"]
+    assert detail.json()["reserve_status"] == "not_met"
+    assert "reserve_price_paise" not in detail.json()
+
+
 def test_auth_normalizes_email_and_rejects_duplicate_account(client):
     user, _ = register(client, "BIDDER@example.com")
     assert user["email"] == "bidder@example.com"
@@ -158,12 +171,14 @@ def test_bid_minimum_idempotency_self_bid_and_extension(client):
         f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2500000}
     )
     assert placed.status_code == 201, placed.text
+    assert placed.json()["replayed"] is False
     assert placed.json()["extension_count"] == 1
     replay = client.post(
         f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2500000}
     )
     assert replay.status_code == 201
     assert replay.json()["bid_id"] == placed.json()["bid_id"]
+    assert replay.json()["replayed"] is True
     mismatch = client.post(
         f"/v1/auctions/{auction_id}/bids", headers=headers, json={"amount_paise": 2550000}
     )

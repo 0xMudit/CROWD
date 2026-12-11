@@ -70,6 +70,8 @@ export interface Auction {
   start_at: string;
   end_at: string;
   extension_count: number;
+  seller_display_name?: string;
+  reserve_status?: "no_reserve" | "not_met" | "met";
 }
 
 export interface AuctionPage {
@@ -86,6 +88,7 @@ export interface BidResult {
   next_minimum_paise: number | null;
   end_at: string;
   extension_count: number;
+  replayed?: boolean;
 }
 
 export interface BidHistoryItem {

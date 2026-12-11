@@ -67,7 +67,7 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
             if previous.request_hash != request_hash:
                 raise HTTPException(409, "Idempotency key was already used for a different bid")
             db.commit()
-            return previous.response_body
+            return {**previous.response_body, "replayed": True}
         now = now_utc()
         if auction.status != AuctionStatus.ACTIVE:
             raise HTTPException(409, "Auction is not accepting bids")
@@ -104,6 +104,7 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
             "next_minimum_paise": next_bid_paise(auction),
             "end_at": auction.end_at.isoformat(),
             "extension_count": auction.extension_count,
+            "replayed": False,
         }
         db.add(
             IdempotencyRecord(

@@ -105,6 +105,11 @@ def get_user(db: Session, user_id: uuid.UUID) -> User:
 
 
 def auction_json(a: Auction) -> dict:
+    reserve_status = (
+        "no_reserve" if a.reserve_price_paise is None
+        else "met" if a.current_bid_paise is not None and a.current_bid_paise >= a.reserve_price_paise
+        else "not_met"
+    )
     return {
         "id": str(a.id),
         "seller_id": str(a.seller_id),
@@ -122,6 +127,7 @@ def auction_json(a: Auction) -> dict:
         "start_at": a.start_at.isoformat(),
         "end_at": a.end_at.isoformat(),
         "extension_count": a.extension_count,
+        "reserve_status": reserve_status,
     }
 
 
@@ -418,6 +424,8 @@ def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
     if not auction or auction.status == AuctionStatus.DRAFT:
         raise HTTPException(404, "Auction not found")
     result = auction_json(auction)
+    seller = db.get(User, auction.seller_id)
+    result["seller_display_name"] = seller.display_name if seller else "CROWD seller"
     result["bid_count"] = (
         db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == auction_id)) or 0
     )
