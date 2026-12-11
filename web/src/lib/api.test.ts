@@ -30,6 +30,15 @@ describe('CROWD API client', () => {
     expect(new Headers(options.headers).has('Authorization')).toBe(false);
   });
 
+  it('serializes supported discovery filters without empty values', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], page: 2, page_size: 12, total: 0 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.auctions({ q: '  radio  ', category: 'collectibles', city: '', ending_before: '2026-12-11T12:00:00.000Z', page: 2, page_size: 12 });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:8000/v1/auctions?q=++radio++&category=collectibles&ending_before=2026-12-11T12%3A00%3A00.000Z&page=2&page_size=12');
+  });
+
   it('surfaces the structured marketplace error message and details', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 409, message: 'Bid is below the current minimum', details: [{ field: 'amount_paise', message: 'too low' }] } }), { status: 409 }));
     vi.stubGlobal('fetch', fetchMock);

@@ -1,0 +1,125 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, ApiError, type Auction } from '../lib/api';
+
+const PAGE_SIZE = 12;
+type Filters = { q: string; category: string; city: string; ending: string; page: number };
+
+function readFilters(): Filters {
+  const params = new URLSearchParams(window.location.search);
+  const page = Number(params.get('page'));
+  const ending = params.get('ending') ?? '';
+  return {
+    q: params.get('q') ?? '', category: params.get('category') ?? '', city: params.get('city') ?? '',
+    ending: ['1h', '24h', '7d'].includes(ending) ? ending : '', page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+  };
+}
+
+function writeFilters(filters: Filters) {
+  const params = new URLSearchParams(window.location.search);
+  for (const key of ['q', 'category', 'city', 'ending', 'page']) params.delete(key);
+  if (filters.q.trim()) params.set('q', filters.q.trim());
+  if (filters.category) params.set('category', filters.category);
+  if (filters.city.trim()) params.set('city', filters.city.trim());
+  if (filters.ending) params.set('ending', filters.ending);
+  if (filters.page > 1) params.set('page', String(filters.page));
+  const query = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+}
+
+function endingBefore(window: string): string | undefined {
+  const hours = window === '1h' ? 1 : window === '24h' ? 24 : window === '7d' ? 168 : 0;
+  return hours ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString() : undefined;
+}
+
+function money(paise: number | null): string {
+  if (paise === null) return 'No bids yet';
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
+}
+
+function remaining(endAt: string): string {
+  const ms = new Date(endAt).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return 'Auction ended';
+  const minutes = Math.floor(ms / 60_000);
+  const days = Math.floor(minutes / 1440);
+  if (days > 0) return `${days}d ${Math.floor((minutes % 1440) / 60)}h left`;
+  const hours = Math.floor(minutes / 60);
+  if (hours > 0) return `${hours}h ${minutes % 60}m left`;
+  return `${Math.max(1, minutes)}m left`;
+}
+
+export default function AuctionBrowser({ categories, onSignIn }: { categories: string[]; onSignIn: () => void }) {
+  const [filters, setFilters] = useState<Filters>(readFilters);
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  const [cityDraft, setCityDraft] = useState(filters.city);
+  const [items, setItems] = useState<Auction[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readFilters();
+      setFilters(next); setSearchDraft(next.q); setCityDraft(next.city);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true); setError('');
+    api.auctions({ q: filters.q.trim() || undefined, category: filters.category || undefined, city: filters.city.trim() || undefined, ending_before: endingBefore(filters.ending), page: filters.page, page_size: PAGE_SIZE })
+      .then((result) => { if (current) { setItems(result.items); setTotal(result.total); } })
+      .catch((reason: unknown) => { if (current) { setItems([]); setTotal(0); setError(reason instanceof ApiError ? reason.message : 'Auctions could not be loaded. Please try again.'); } })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [filters]);
+
+  function update(next: Partial<Filters>) {
+    setFilters((previous) => {
+      const value = { ...previous, ...next };
+      writeFilters(value);
+      return value;
+    });
+  }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update({ q: searchDraft.trim(), city: cityDraft.trim(), page: 1 });
+  }
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  return (
+    <section className="auction-browser" aria-labelledby="auctions-title">
+      <div className="auction-browser-head">
+        <div><p className="eyebrow">THE LIVE FLOOR</p><h2 id="auctions-title">Find your <em>next thing.</em></h2></div>
+        <p className="auction-count" aria-live="polite">{loading ? 'Finding good things…' : `${total.toLocaleString('en-IN')} ${total === 1 ? 'auction' : 'auctions'}`}</p>
+      </div>
+      <form className="auction-search" onSubmit={submitSearch} role="search">
+        <label className="sr-only" htmlFor="auction-query">Search auctions</label>
+        <input id="auction-query" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search rare finds, makers, or things you love" maxLength={120} />
+        <label className="sr-only" htmlFor="auction-city">City</label>
+        <input id="auction-city" value={cityDraft} onChange={(event) => setCityDraft(event.target.value)} placeholder="City" maxLength={80} />
+        <label className="sr-only" htmlFor="auction-ending">Ending time</label>
+        <select id="auction-ending" value={filters.ending} onChange={(event) => update({ ending: event.target.value, page: 1 })}><option value="">Any end time</option><option value="1h">Ending in 1 hour</option><option value="24h">Ending in 24 hours</option><option value="7d">Ending this week</option></select>
+        <button className="button button-dark" type="submit">Search <span aria-hidden="true">↗</span></button>
+      </form>
+      <div className="auction-filter-row" aria-label="Filter by category">
+        <button className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}>Everything</button>
+        {categories.map((category) => <button key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}>{category.replaceAll('_', ' ')}</button>)}
+      </div>
+      {error && <div className="auction-message auction-error" role="alert"><p>{error}</p><button onClick={() => update({})}>Try again</button></div>}
+      {loading && <div className="auction-grid" aria-label="Loading auctions" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div className="auction-skeleton" key={index}><div/><span/><span/></div>)}</div>}
+      {!loading && !error && items.length > 0 && <div className="auction-grid" aria-live="polite">{items.map((auction) => <article className="auction-card" key={auction.id}>
+        <div className="auction-image">
+          <span className="auction-placeholder" aria-hidden="true">C<span>✳</span></span>
+          {auction.image_urls[0] && <img src={auction.image_urls[0]} alt={auction.title} loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+          <span className="auction-category">{auction.category.replaceAll('_', ' ')}</span>
+        </div>
+        <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><button onClick={onSignIn}>Bid now <span aria-hidden="true">↗</span></button></div></div>
+      </article>)}</div>}
+      {!loading && !error && items.length === 0 && <div className="auction-message"><span aria-hidden="true">✳</span><h3>No live auctions found.</h3><p>Try another search or category. New finds land here as sellers list them.</p>{(filters.q || filters.city || filters.category || filters.ending) && <button onClick={() => { setSearchDraft(''); setCityDraft(''); update({ q: '', city: '', category: '', ending: '', page: 1 }); }}>Clear filters</button>}</div>}
+      {!loading && !error && pages > 1 && <nav className="auction-pagination" aria-label="Auction pages"><button disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 })}>← Previous</button><span>Page {filters.page} of {pages}</span><button disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 })}>Next →</button></nav>}
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, setAccessToken, type User } from './lib/api';
+import AuctionBrowser from './components/AuctionBrowser';
 import './styles.css';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
@@ -131,10 +132,12 @@ function App() {
           <div className="intro-content"><h2>Not another shop.<br /><em>A little more human.</em></h2><div className="intro-side"><p>CROWD is where the things you won't find twice meet the people who know what they're worth. Every bid is a story moving forward.</p><div className={`api-status api-${connection}`} role="status"><span />{connection === 'checking' ? 'Connecting to CROWD' : connection === 'online' ? 'Marketplace API connected' : 'API offline — start the local backend'}</div></div></div>
         </section>
 
+        <AuctionBrowser categories={categories} onSignIn={() => setAuthOpen(true)} />
+
         <section className="categories-section" aria-labelledby="categories-title">
           <div className="section-head"><div><p className="eyebrow">A WORLD OF GOOD THINGS</p><h2 id="categories-title">A little of <em>everything.</em></h2></div><span className="category-count">{categories.length ? `${String(categories.length).padStart(2, '0')} CATEGORIES` : 'COMING INTO FOCUS'}</span></div>
           <div className="category-list" aria-live="polite">{categories.length ? categories.map((category, index) => <div className="category-chip" key={category}><span className="category-number">0{index + 1}</span><span>{category.replaceAll('_', ' ')}</span><Icon name="arrow" size={16} /></div>) : <p className="category-empty">Categories will appear when the CROWD API is online.</p>}</div>
-          <p className="next-note"><Icon name="spark" size={17} /> Live auction discovery is coming next. This shell is already connected to the marketplace API.</p>
+          <p className="next-note"><Icon name="spark" size={17} /> New categories appear as the community lists more one-of-a-kind finds.</p>
         </section>
 
         <section className="closing-cta"><div className="cta-star">✳</div><p className="eyebrow">YOU'RE RIGHT ON TIME</p><h2>The next great find<br />could be <em>yours.</em></h2><button className="button button-lime" onClick={() => setAuthOpen(true)}>Get in the crowd <Icon name="arrow" size={17} /></button><p className="cta-fine">CROWD is an early marketplace prototype. Payments and seller checks are sandbox-only.</p></section>
