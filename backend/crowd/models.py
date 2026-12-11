@@ -281,6 +281,16 @@ class ShipmentEvent(Base):
     )
 
 
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    worker_name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_tick_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_count: Mapped[int] = mapped_column(Integer, default=0)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_error_code: Mapped[str | None] = mapped_column(String(48))
+
+
 class SellerReview(Base):
     __tablename__ = "seller_reviews"
     __table_args__ = (

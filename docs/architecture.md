@@ -16,7 +16,7 @@ flowchart LR
   Queue -. next milestone .-> Notify[Notifications / email / push]
 ```
 
-The settlement worker is embedded in the API process for this milestone. It uses PostgreSQL row locks with `SKIP LOCKED`, so running multiple API replicas does not make two replicas settle the same auction. Production should split this loop into a separately scaled worker deployment.
+Settlement uses a bounded batch of due auctions and expired orders, claimed with PostgreSQL row locks and `SKIP LOCKED`; every transition commits with its outbox event. A tick is safe to retry after process failure. The same worker can run inside the API in development or as `python -m crowd.worker`; production API processes should set `SETTLEMENT_WORKER_ENABLED=false` and deploy one or more standalone worker replicas. `SETTLEMENT_WORKER_BATCH_SIZE` (1–500) bounds each claim and `SETTLEMENT_WORKER_POLL_SECONDS` (1–3600) sets the retry interval. A failed tick retries on the next interval, and the worker stores only a stable error code in its heartbeat. `/health/worker` reports heartbeat age, successful ticks, processed count, and consecutive failures. `docker compose up --build` runs a separate worker service alongside the API.
 
 ## Bid acceptance boundary
 
@@ -62,6 +62,7 @@ Shipment details are separate from the buyer's address. Sellers can dispatch or 
 | `orders` price fields | auction close and rollover services | item + shipping + platform fee + tax equals stored payable total in paise |
 | `order_shipments` | seller and carrier callback | one current carrier/tracking pair and normalized shipment state per order |
 | `shipment_events` | seller dispatch and signed carrier callbacks | unique event identity and SHA-256 chain linking normalized status transitions |
+| `worker_heartbeats` | settlement worker process | one heartbeat per process; operational error code only, no exception text or customer data |
 | `order_claims` | settlement worker | each bidder gets one checkout opportunity |
 | `payment_intents` | Cashfree adapter | buyer/deadline snapshot and ordered attempt per CROWD order; server total and INR; hosted session only |
 | `payment_events` | signed provider webhook | provider event ID unique; body hash and normalized provider references, no raw webhook body |
@@ -76,7 +77,7 @@ No payment credentials, PAN values, hosted payment sessions, or identity documen
 ## Operational decisions
 
 - PostgreSQL is mandatory for production bidding; `FOR UPDATE` and transaction advisory locks are correctness mechanisms.
-- API and settlement worker share a deployment only for local/portfolio scope. Do not run scheduler work inside request handlers.
+- API and settlement worker may share a process in development; deploy standalone worker replicas in production and set API workers disabled.
 - Cashfree live mode stays disabled until provider approval of the marketplace/seller onboarding model, Easy Split and settlement configuration, production callback URLs, and operational/legal review.
 - Outbox publishing is not yet implemented. The next step is a leased, retryable publisher with idempotent consumers and a dead-letter workflow.
 - Real-time updates are not yet implemented. The outbox gives a safe foundation for WebSocket/SSE fanout without coupling bid commits to notification delivery.

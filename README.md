@@ -66,7 +66,7 @@ All demo contact-verification timestamps and Indian phone numbers are fixture va
 - **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; ratings are tied to delivered orders and held for moderation.
 - **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
 
-The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. The close/payment-expiry worker runs inside the API process for this single-node milestone; production should run it as a separately deployed worker. PostgreSQL row locks are the correctness boundary; an in-memory lock is never used for bids.
+The outbox is persisted transactionally but has no external publisher yet. A production deployment should run a separate publisher with leases/retries and a dead-letter path, then publish to a durable queue. Settlement runs in the API process for local development and as a separate `python -m crowd.worker` process in Docker Compose or production. Set `SETTLEMENT_WORKER_ENABLED=false` on production API instances; tune `SETTLEMENT_WORKER_BATCH_SIZE` and `SETTLEMENT_WORKER_POLL_SECONDS` for worker capacity. `/health/worker` reports heartbeat freshness and recent failure state. PostgreSQL row locks with `SKIP LOCKED` are the cross-replica correctness boundary; an in-memory lock is never used for bidding or settlement.
 
 ## Implemented flows
 
