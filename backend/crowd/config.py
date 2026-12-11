@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     jwt_access_ttl_minutes: int = 15
     payment_webhook_secret: str
     carrier_webhook_secret: str | None = None
+    settlement_worker_enabled: bool | None = None
+    settlement_worker_poll_seconds: int = Field(default=5, ge=1, le=3600)
+    settlement_worker_batch_size: int = Field(default=100, ge=1, le=500)
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None
     cashfree_environment: str = "sandbox"
@@ -44,6 +47,14 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def run_settlement_worker(self) -> bool:
+        return (
+            self.app_env.lower() == "development"
+            if self.settlement_worker_enabled is None
+            else self.settlement_worker_enabled
+        )
 
     @property
     def verification_delivery_ready(self) -> bool:

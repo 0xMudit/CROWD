@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -27,7 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from crowd.config import settings
-from crowd.database import SessionLocal, get_db
+from crowd.database import get_db
 from crowd.models import (
     Auction,
     AuctionStatus,
@@ -50,6 +50,7 @@ from crowd.models import (
     User,
     VerificationChallenge,
     Watchlist,
+    WorkerHeartbeat,
     now_utc,
 )
 from crowd.payment_reconciliation import process_cashfree_event
@@ -87,48 +88,28 @@ from crowd.seller_kyc import (
     normalized_provider_status,
     verify_webhook_signature,
 )
-from crowd.services import close_due_auctions, expire_unpaid_orders, next_bid_paise, place_bid
+from crowd.services import next_bid_paise, place_bid
 from crowd.verification import (
     ChallengeRateLimited,
     VerificationProviderError,
     deliver_code,
     issue_challenge,
-    purge_retained_challenges,
     verify_challenge,
 )
-
-
-async def auction_worker():
-    last_challenge_cleanup = datetime.now().astimezone()
-    while True:
-        try:
-
-            def tick():
-                with SessionLocal() as db:
-                    closed = close_due_auctions(db)
-                    expired = expire_unpaid_orders(db)
-                    return closed, expired
-
-            await asyncio.to_thread(tick)
-            if (datetime.now().astimezone() - last_challenge_cleanup).total_seconds() >= 3600:
-
-                def prune_challenges():
-                    with SessionLocal() as db:
-                        return purge_retained_challenges(db)
-
-                await asyncio.to_thread(prune_challenges)
-                last_challenge_cleanup = datetime.now().astimezone()
-        except Exception:
-            logger.exception("Auction worker tick failed; it will retry on the next interval")
-        await asyncio.sleep(5)
+from crowd.worker import run_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    worker = asyncio.create_task(auction_worker())
+    stop_event = asyncio.Event()
+    worker = None
+    if settings.run_settlement_worker:
+        worker = asyncio.create_task(
+            run_worker(stop_event, worker_name=f"settlement-api-{uuid.uuid4().hex[:8]}")
+        )
     yield
-    worker.cancel()
-    with suppress(asyncio.CancelledError):
+    if worker:
+        stop_event.set()
         await worker
 
 
@@ -264,6 +245,40 @@ def readiness(db: Session = Depends(get_db)):
     if settings.app_env.lower() != "development" and not settings.seller_kyc_ready:
         raise HTTPException(503, "Seller KYC provider is not configured")
     return {"status": "ready", "database": "ok"}
+
+
+@app.get("/health/worker", tags=["operations"])
+def settlement_worker_health(db: Session = Depends(get_db)):
+    heartbeats = db.scalars(
+        select(WorkerHeartbeat)
+        .where(WorkerHeartbeat.worker_name.like("settlement-%"))
+        .order_by(WorkerHeartbeat.last_tick_at.desc())
+        .limit(10)
+    ).all()
+    stale_after = max(30, settings.settlement_worker_poll_seconds * 4)
+    now = now_utc()
+    statuses = []
+    for heartbeat in heartbeats:
+        tick = heartbeat.last_tick_at
+        if tick.tzinfo is None:
+            tick = tick.replace(tzinfo=UTC)
+        age_seconds = max(0, int((now - tick).total_seconds()))
+        statuses.append(
+            {
+                "worker": heartbeat.worker_name,
+                "healthy": age_seconds <= stale_after and heartbeat.consecutive_failures == 0,
+                "last_tick_at": heartbeat.last_tick_at,
+                "last_success_at": heartbeat.last_success_at,
+                "age_seconds": age_seconds,
+                "processed_count": heartbeat.processed_count,
+                "consecutive_failures": heartbeat.consecutive_failures,
+                "last_error_code": heartbeat.last_error_code,
+            }
+        )
+    return {
+        "status": "healthy" if any(x["healthy"] for x in statuses) else "unhealthy",
+        "workers": statuses,
+    }
 
 
 def start_contact_verification(

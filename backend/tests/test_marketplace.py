@@ -43,7 +43,7 @@ def clean_database():
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE TABLE seller_review_reports, seller_reviews, kyc_provider_events, seller_verifications, verification_challenges, payment_intents, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE worker_heartbeats, seller_review_reports, seller_reviews, kyc_provider_events, seller_verifications, verification_challenges, payment_intents, payment_events, order_claims, orders, bids, watchlist, idempotency_records, outbox_events, audit_logs, auctions, users RESTART IDENTITY CASCADE"
             )
         )
     settings.allow_dev_verification_codes = True
