@@ -355,3 +355,59 @@ h1 em, h2 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400;
 .checkout-breakdown .checkout-incomplete { background: #f7e9df; color: #77401e; }
 .checkout-review-button { margin-top: 10px; border: 0; padding: 9px 12px; background: var(--ink); color: #fff; cursor: pointer; }
 @media (max-width: 620px) { .checkout-address-form > div { grid-template-columns: 1fr; } .checkout-address-form, .checkout-breakdown { margin-left: -6px; margin-right: -6px; padding: 14px; } }
+
+/* Marketplace discovery */
+.site-header {height:76px}
+.main-nav .nav-active::after {bottom:14px}
+.market-sell {font-size:14px; padding:0 22px}
+.auction-browser {padding:26px 5.5% 48px; background:var(--paper); border:0}
+.auction-search {gap:0; border:1px solid #bbbcb2; border-radius:12px; background:white; padding:5px}
+.auction-search :is(input,select) {background:white; border:0; border-radius:6px; font-size:15px}
+.auction-search :is(#auction-city,select) {border-left:1px solid var(--line); border-radius:0}
+.auction-search .button {border-radius:8px; font-size:14px}
+.auction-filter-row {flex-wrap:nowrap; overflow-x:auto; margin:20px 0 30px; padding:4px 2px 14px; border-bottom:1px solid var(--line)}
+.filter-chip {flex:1 0 86px; display:grid; justify-items:center; gap:9px; font-weight:600; font-size:12px; padding:6px 0; border:0; border-radius:0; color:var(--ink); background:none}
+.category-art {width:58px; height:58px; padding:12px; color:#292b20; border-radius:50%; background:#e8e7dd}
+.art-art,.art-fashion {background:#ffdcc2}
+.art-watches,.art-electronics {background:#cde5f8}
+.art-music,.art-collectibles {background:#e2d8ff}
+.art-home,.art-sports {background:#d2eaca}
+.filter-selected .category-art,.filter-chip:hover .category-art {background:var(--lime); box-shadow:0 0 0 2px var(--ink)}
+.auction-browser-head {margin-bottom:20px}
+.auction-browser-head h2 {font-size:32px;letter-spacing:-.05em}
+.auction-count {font-size:13px}
+.auction-grid {grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr)); gap:24px}
+.auction-card {border:0; background:transparent}
+.auction-image {height:auto; width:100%; aspect-ratio:1.25; border:0; border-radius:14px; padding:0; cursor:pointer}
+.auction-image .category-art,.auction-detail-main-image .category-art {width:100%; height:100%; border-radius:0; padding:17%; transform:none}
+.auction-category {border-radius:6px; font-size:11px}
+.auction-card-copy {padding:14px 1px}
+.auction-card-copy h3 {min-height:0; font-size:18px; margin:6px 0 12px; overflow-wrap:anywhere}
+.auction-location,.auction-time,.auction-bid-count,.auction-price-row div span {font-size:11px}
+.auction-card-bottom button {font-size:12px; min-height:36px}
+.market-guide {display:flex;align-items:center;justify-content:space-between;gap:24px; padding:40px 5.5%;background:#eae9df}
+.market-guide p {max-width:64ch;line-height:1.6}
+@media(max-width:900px){
+  .market-sell {display:none}
+  .auction-search {grid-template-columns:1fr 1fr auto}
+  .auction-search input:first-of-type {grid-column:1/-1;border-bottom:1px solid var(--line)}
+  .auction-search #auction-city {border-left:0}
+}
+@media(max-width:620px){
+  .site-header {height:70px}
+  .auction-browser {padding:14px 14px 32px}
+  .auction-search {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+  .auction-search :is(input,select,.button) {padding:0 8px;font-size:13px}
+  .auction-search .button span {display:none}
+  .filter-chip {flex-basis:74px;font-size:11px}
+  .auction-filter-row {margin:12px 0 20px}
+  .auction-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .auction-image {aspect-ratio:1}
+  .auction-card-copy h3 {font-size:15px;min-height:39px}
+  .auction-card-bottom,.market-guide {flex-direction:column;align-items:start}
+  .auction-card-bottom {gap:0}
+  .auction-card-bottom button {padding:0;font-size:11px}
+  .auction-price-row {flex-wrap:wrap;gap:4px}
+  .auction-price-row strong {font-size:16px}
+  .auction-location,.auction-price-row div span {font-size:9px}
+}
