@@ -173,6 +173,7 @@ export interface CheckoutSummary {
   breakdown: { item_price_paise: number; shipping_paise: number; platform_fee_paise: number; tax_paise: number; total_paise: number };
   shipping: Order['shipping'];
   missing_shipping_fields: string[];
+  simulation_available?: boolean;
   checkout_eligible: boolean;
   payment_deadline: string;
   pricing_policy: string;
@@ -202,7 +203,7 @@ export interface Page<T> {
   items: T[];
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+const API_BASE_URL = import.meta.env.VITE_PRIVATE_BETA === "true" ? "" : (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 let accessToken: string | null = null;
 
 export function setAccessToken(token: string | null): void {
@@ -305,6 +306,8 @@ export const api = {
   myWatchlist: () => request<Page<Auction>>("/v1/me/watchlist"),
   myBids: () => request<Page<UserBid>>("/v1/me/bids"),
   myOrders: () => request<Page<Order>>("/v1/me/orders"),
+  simulatePayment: (id: string) => request<Order>(`/v1/orders/${encodeURIComponent(id)}/simulate-payment`, { method: 'POST' }),
+  confirmDelivery: (id: string) => request<Order>(`/v1/orders/${encodeURIComponent(id)}/confirm-delivery`, { method: 'POST' }),
   checkoutSummary: (id: string) => request<CheckoutSummary>(`/v1/orders/${encodeURIComponent(id)}/checkout-summary`),
   saveShipping: (id: string, shipping: { full_name: string; phone_e164: string; address: string; city: string; pincode: string }) =>
     request<Order>(`/v1/orders/${encodeURIComponent(id)}/shipping`, { method: "PUT", body: JSON.stringify(shipping) }),

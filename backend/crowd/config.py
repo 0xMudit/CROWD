@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = Field(default=10, ge=1, le=100)
     outbox_lease_seconds: int = Field(default=30, ge=5, le=3600)
     outbox_max_backoff_seconds: int = Field(default=900, ge=1, le=86400)
+    simulate_checkout: bool = False
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None
     cashfree_environment: str = "sandbox"

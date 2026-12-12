@@ -11,7 +11,7 @@ function readFilters(): Filters {
   const ending = params.get('ending') ?? '';
   return {
     q: params.get('q') ?? '', category: params.get('category') ?? '', city: params.get('city') ?? '',
-    ending: ['1h', '24h', '7d'].includes(ending) ? ending : '', page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    ending: ['1h', '24h', '7d'].includes(ending) ? ending : '', page: Number.isSafeInteger(page) && page > 0 && page <= 1000000 ? page : 1,
   };
 }
 
@@ -34,7 +34,7 @@ function endingBefore(window: string): string | undefined {
 
 function money(paise: number | null): string {
   if (paise === null) return 'No bids yet';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(paise / 100);
 }
 
 function remaining(endAt: string): string {
@@ -75,11 +75,21 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
   useEffect(() => {
     let current = true;
     setLoading(true); setError('');
-    api.auctions({ q: filters.q.trim() || undefined, category: filters.category || undefined, city: filters.city.trim() || undefined, ending_before: endingBefore(filters.ending), page: filters.page, page_size: PAGE_SIZE })
-      .then((result) => { if (current) { setItems(result.items); setTotal(result.total); } })
+    let timer: number;
+    function load() {
+      api.auctions({ q: filters.q.trim() || undefined, category: filters.category || undefined, city: filters.city.trim() || undefined, ending_before: endingBefore(filters.ending), page: filters.page, page_size: PAGE_SIZE })
+      .then((result) => { if (current) {
+        const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+        if (filters.page > last) { update({ page: last }); return; }
+        setItems(result.items); setTotal(result.total);
+        const untilEnd = Math.min(...result.items.map(item => Date.parse(item.end_at) - Date.now()));
+        timer = window.setTimeout(load, Math.max(2000, Math.min(30000, untilEnd + 250)));
+      } })
       .catch((reason: unknown) => { if (current) { setItems([]); setTotal(0); setError(reason instanceof ApiError ? reason.message : 'Auctions could not be loaded. Please try again.'); } })
       .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    }
+    load();
+    return () => { current = false; window.clearTimeout(timer); };
   }, [filters]);
 
   useEffect(() => {
@@ -103,6 +113,14 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
       return value;
     });
   }
+
+  useEffect(() => {
+    const q = searchDraft.trim();
+    const city = cityDraft.trim();
+    if (q === filters.q && city === filters.city) return;
+    const timer = window.setTimeout(() => update({ q, city, page: 1 }), 350);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft, cityDraft, filters.q, filters.city]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

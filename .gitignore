@@ -17,3 +17,6 @@ web/dist/
 web/.env
 web/.env.local
 performance/results/
+
+.env.beta
+.beta-studio

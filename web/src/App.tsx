@@ -172,14 +172,18 @@ function App() {
   }
 
   useEffect(() => {
-    const expired = () => setUser(null);
+    const expired = () => {
+      setUser(null); setCheckoutOrderId(null); setEditingDraft(null);
+      setActivityOpen(false); setSellerDashboardOpen(false); setSellerWizardOpen(false);
+      setAuthOpen(true);
+    };
     window.addEventListener('crowd:auth-expired', expired);
     return () => window.removeEventListener('crowd:auth-expired', expired);
   }, []);
 
   return (
     <div className="site-shell">
-      <div className="topline"><span>GOOD FINDS. FAIR BIDS. A LITTLE BIT OF LUCK.</span><span>MADE FOR INDIA <i aria-hidden="true">✳</i></span></div>
+      <div className="topline"><span>{import.meta.env.VITE_PRIVATE_BETA === 'true' ? 'PRIVATE BETA · FAKE DATA ONLY · NO REAL PAYMENTS OR SHIPPING' : 'GOOD FINDS. FAIR BIDS. A LITTLE BIT OF LUCK.'}</span><span>MADE FOR INDIA <i aria-hidden="true">✳</i></span></div>
       <header className="site-header">
         <a className="brand" href="#top" aria-label="CROWD home"><span className="brand-mark"><img src="/logo.webp" alt="" /></span><span className="brand-word">CROWD<span className="brand-dot">.</span><small>THE GOOD STUFF GOES AROUND</small></span></a>
         <button className="mobile-menu-button icon-button" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}><Icon name={mobileMenuOpen ? 'close' : 'menu'} /></button>
@@ -201,7 +205,7 @@ function App() {
             <p className="eyebrow"><span className="live-dot" /> THE MARKETPLACE WITH A PULSE</p>
             <h1 id="hero-title">The good stuff<br />goes <em>around.</em></h1>
             <p className="hero-intro">Rare finds, real people, and that little rush when the countdown hits zero. Find your thing. Make it yours.</p>
-            <div className="hero-actions"><button className="button button-dark" onClick={() => document.querySelector('#how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>How CROWD works <Icon name="arrow" size={17} /></button><button className="text-link" onClick={() => setAuthOpen(true)}>Start bidding <span>↗</span></button></div>
+            <div className="hero-actions"><button className="button button-dark" onClick={() => document.querySelector('#how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>How CROWD works <Icon name="arrow" size={17} /></button><button className="text-link" onClick={() => document.getElementById('auction-query')?.focus()}>Start bidding <span>↗</span></button></div>
             <div className="hero-meta"><div className="avatar-stack" aria-hidden="true"><span>R</span><span>A</span><span>M</span><span>+</span></div><p>Good finds have a way<br />of finding good people.</p></div>
           </div>
           <div className="hero-art" aria-label="CROWD marketplace illustration">

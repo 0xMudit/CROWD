@@ -3,7 +3,7 @@ import { api, ApiError, type Auction, type Order } from '../lib/api';
 
 function money(paise: number | null | undefined): string {
   if (paise == null) return 'No bids yet';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(paise / 100);
 }
 
 function statusText(auction: Auction, order?: Order): string {

@@ -2,6 +2,10 @@
 
 CROWD is a portfolio project for a trusted, India-first auction marketplace. This first milestone is the transactional backend for listings, bidding, and the post-auction order lifecycle. Prices are integer **paise** end to end; clients format them as INR.
 
+## Local web beta
+
+Run `./beta.ps1` in PowerShell with Docker Desktop and Node 24. See the [practice marketplace walkthrough](docs/local-beta.md) for buyer and seller access. Use synthetic data only.
+
 ## Start locally
 
 Requirements: Python 3.12+, Docker Desktop, Git.
