@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "CROWD",
+    "slug": "crowd",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.crowd.auctions"
+    },
+    "android": {
+      "package": "in.crowd.auctions"
+    },
+    "scheme": "crowd",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a listing photo.",
+          "microphonePermission": false,
+          "cameraPermission": false
+        }
+      ]
+    ]
+  }
+}
