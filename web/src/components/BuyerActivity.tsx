@@ -1,3 +1,4 @@
+import { Button } from './ui/button';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Auction, type Order, type UserBid } from '../lib/api';
 
@@ -73,7 +74,7 @@ export default function BuyerActivity({ isAuthenticated, onSignIn, onClose, onOp
     <dialog ref={dialog} className="buyer-activity-dialog" aria-labelledby="buyer-activity-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="buyer-activity-close icon-button" aria-label="Close your activity" onClick={() => dialog.current?.close()}>×</button>
       <p className="eyebrow">YOUR CROWD, YOUR FINDS</p><h2 id="buyer-activity-title">Your activity.</h2>
-      {!isAuthenticated ? <div className="activity-empty"><p>Sign in to see your saved auctions and bids.</p><button className="button button-dark" onClick={onSignIn}>Sign in</button></div> : <>
+      {!isAuthenticated ? <div className="activity-empty"><p>Sign in to see your saved auctions and bids.</p><Button className="button button-dark" onClick={onSignIn}>Sign in</Button></div> : <>
         <div className="activity-tabs" role="tablist" aria-label="Your activity"><button role="tab" aria-selected={tab === 'watchlist'} onClick={() => setTab('watchlist')}>Saved ({watchlist.length})</button><button role="tab" aria-selected={tab === 'bids'} onClick={() => setTab('bids')}>Your bids ({bids.length})</button><button role="tab" aria-selected={tab === 'orders'} onClick={() => setTab('orders')}>Orders ({orders.length})</button></div>
         {error && <p className="form-message form-error" role="alert">{error} <button className="activity-retry" onClick={() => setRefresh((value) => value + 1)}>Retry</button></p>}
         {reviewNotice && <p role="status" className="form-message form-success">{reviewNotice}</p>}

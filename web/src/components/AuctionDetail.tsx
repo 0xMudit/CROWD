@@ -1,3 +1,5 @@
+import { Button } from './ui/button';
+import { Input } from './ui/input';
 import CategoryArt from './CategoryArt';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type Auction, type BidHistoryItem, type SellerProfile } from '../lib/api';
@@ -111,7 +113,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
     <dialog ref={dialog} className="auction-detail-dialog" aria-labelledby="auction-detail-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="auction-detail-close icon-button" aria-label="Close auction details" onClick={() => dialog.current?.close()}>×</button>
       {loading && <div className="auction-detail-message" role="status">Loading auction details…</div>}
-      {!loading && error && <div className="auction-detail-message" role="alert"><h2>Could not open this auction.</h2><p>{error}</p><button className="button button-dark" onClick={() => setRefresh((value) => value + 1)}>Try again</button></div>}
+      {!loading && error && <div className="auction-detail-message" role="alert"><h2>Could not open this auction.</h2><p>{error}</p><Button className="button button-dark" onClick={() => setRefresh((value) => value + 1)}>Try again</Button></div>}
       {!loading && !error && auction && <div className="auction-detail-layout">
         <div className="auction-detail-gallery">
           <div className="auction-detail-main-image">{auction.image_urls[0] ? <img src={auction.image_urls[0]} alt={auction.title} /> : <CategoryArt name={auction.category} />}</div>
@@ -135,11 +137,11 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
           <div className="auction-detail-end"><span>AUCTION ENDS</span><strong>{time(auction.end_at)}</strong><small>The auction server decides when bidding closes.</small></div>
           <form className="bid-form" onSubmit={submit}>
             <label htmlFor="bid-amount">Your bid (₹)</label>
-            <div className="bid-input-row"><span>₹</span><input id="bid-amount" inputMode="decimal" autoComplete="off" maxLength={11} placeholder={auction.next_minimum_paise == null ? 'Bidding unavailable' : (auction.next_minimum_paise / 100).toFixed(2)} value={amount} disabled={!auction.next_minimum_paise || busy || auction.status !== 'active'} onChange={(event) => { setAmount(event.target.value); setPendingBid(null); setBidError(''); setNotice(''); }} /></div>
+            <div className="bid-input-row"><span>₹</span><Input id="bid-amount" inputMode="decimal" autoComplete="off" maxLength={11} placeholder={auction.next_minimum_paise == null ? 'Bidding unavailable' : (auction.next_minimum_paise / 100).toFixed(2)} value={amount} disabled={!auction.next_minimum_paise || busy || auction.status !== 'active'} onChange={(event) => { setAmount(event.target.value); setPendingBid(null); setBidError(''); setNotice(''); }} /></div>
             <p className="bid-minimum">Server minimum: <strong>{money(auction.next_minimum_paise)}</strong></p>
             {bidError && <p role="alert" className="form-message form-error">{bidError}</p>}
             {notice && <p role="status" className="form-message form-success">{notice}</p>}
-            {pendingBid ? <button className="button button-dark button-wide" type="button" disabled={busy} onClick={() => void sendBid(pendingBid.amountPaise, pendingBid.key)}>{busy ? 'Retrying safely…' : 'Retry same bid safely'}</button> : <button className="button button-dark button-wide" type="submit" disabled={busy || auction.status !== 'active' || auction.next_minimum_paise == null}>{busy ? 'Placing bid…' : isAuthenticated ? 'Place bid' : 'Sign in to bid'} <span aria-hidden="true">↗</span></button>}
+            {pendingBid ? <Button className="button button-dark button-wide" type="button" disabled={busy} onClick={() => void sendBid(pendingBid.amountPaise, pendingBid.key)}>{busy ? 'Retrying safely…' : 'Retry same bid safely'}</Button> : <Button className="button button-dark button-wide" type="submit" disabled={busy || auction.status !== 'active' || auction.next_minimum_paise == null}>{busy ? 'Placing bid…' : isAuthenticated ? 'Place bid' : 'Sign in to bid'} <span aria-hidden="true">↗</span></Button>}
             <p className="bid-safety-note">A network retry reuses your request key, so the same bid cannot be recorded twice. Every new bid gets a fresh key.</p>
           </form>
         </div>
