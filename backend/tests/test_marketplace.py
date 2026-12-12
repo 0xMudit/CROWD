@@ -1471,3 +1471,17 @@ def test_concepts_signals_and_visual_distance():
     assert velocity_limit([2] * 20 + [200]) == 6
     assert signals(3, 2, 2, 60) == []
     assert len(signals(16, 2, 12, 45)) == 3
+
+
+def test_visual_rejects_weak_neighbors(tmp_path, monkeypatch):
+    from crowd import find
+    from PIL import Image
+
+    for name in ("red", "blue"):
+        Image.new("RGB", (32, 32), name).save(tmp_path / (name + ".jpg"))
+    monkeypatch.setattr(find, "local_path", lambda name: tmp_path / name)
+    raw = (tmp_path / "red.jpg").read_bytes()
+    weak = {"image_urls": ["blue.jpg"]}
+    strong = {"image_urls": ["red.jpg"]}
+    assert find.visual(raw, "JPEG", [weak]) == []
+    assert find.visual(raw, "JPEG", [weak, strong]) == [strong]

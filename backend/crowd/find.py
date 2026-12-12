@@ -131,7 +131,9 @@ def visual(raw, fmt, items):
         except (OSError, ValueError):
             continue
         distance = sum(abs(x - y) for x, y in zip(query, features, strict=True))
-        scored.append((distance, item))
+        # Reject weak neighbours rather than filling the strip with unrelated lots.
+        if distance <= 30 * len(query):
+            scored.append((distance, item))
     return [item for _, item in sorted(scored, key=lambda pair: pair[0])[:6]]
 
 

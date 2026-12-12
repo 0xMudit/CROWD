@@ -33,7 +33,7 @@ Sign in as a moderator at http://127.0.0.1:8088/?review=1 and choose Load review
 
 Enter “ghadi under ₹5,000” and choose Smart search. The search service maps a small English, Hindi and Hinglish vocabulary to common concepts, scores title, category, condition, location and description overlap and recognizes an upper price bound. It scans up to 500 live lots ending soon and returns up to eight results independently of the standard grid filters. This is a dictionary-based search baseline.
 
-Find by photo requires a signed-in private account. JPEG, PNG and WebP still images up to 2 MB are normalized in memory and matched by colour layout and gradient distance. It checks local covers among the next 100 live lots and returns up to six matches. It never fetches external URLs. Images are not added to listings or the training dataset. This method does not identify brands or authenticate items.
+Find by photo requires a signed-in private account. JPEG, PNG and WebP still images up to 2 MB are normalized in memory and matched by colour layout and gradient distance. It checks local covers among the next 100 live lots and returns up to six matches with mean descriptor distance at most 30. This cutoff was chosen against the small seed catalog and may miss other views of an item. It never fetches external URLs. Images are not added to listings or the training dataset. This method does not identify brands or authenticate items.
 
 ## Experiment and operations
 
