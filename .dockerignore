@@ -12,3 +12,5 @@ web/dist/
 .beta-studio
 web/dist-practice/
 .env.practice
+mobile/
+build/
