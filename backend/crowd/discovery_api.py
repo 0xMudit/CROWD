@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from prometheus_client import Counter as MetricCounter
 from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -15,6 +16,8 @@ from crowd.config import settings
 from crowd.database import get_db
 from crowd.demo_weights import MODELS
 from crowd.events import record_event
+from crowd.find import install
+from crowd.insights import router as insights_router
 from crowd.models import (
     Auction,
     AuctionStatus,
@@ -34,6 +37,9 @@ def private(response: Response):
 
 
 router = APIRouter(prefix="/v1/discovery", tags=["discovery"], dependencies=[Depends(private)])
+router.include_router(insights_router)
+SERVED = MetricCounter("crowd_recommendation_sets", "Account result sets served", ["variant"])
+FORECASTS = MetricCounter("crowd_price_forecasts", "Seller forecasts by source", ["source"])
 SIGNALS = {"detail_view": 1, "watch_add": 3, "watch_remove": -2, "bid": 5}
 
 
@@ -61,6 +67,9 @@ def live():
     )
 
 
+install(router, live)
+
+
 def vector(a):
     terms = set(re.findall(r"\w{2,}", a.title.casefold())) - {"in", "for", "and", "with", "the"}
     result = {
@@ -73,7 +82,7 @@ def vector(a):
     return {k: v / norm for k, v in result.items()}
 
 
-def rank(candidates, history):
+def rank(candidates, history, diversify=False):
     # Rocchio relevance feedback. Learn a preference vector from positive and negative examples.
     profile = Counter()
     seen = set()
@@ -87,6 +96,15 @@ def rank(candidates, history):
         score = sum(profile[k] * v for k, v in vector(a).items())
         scored.append((score, a))
     scored.sort(key=lambda pair: -pair[0])
+    if diversify:
+        counts = Counter()
+
+        def penalty(pair):
+            category = pair[1].category
+            counts[category] += 1
+            return counts[category] > 2
+
+        scored.sort(key=penalty)
     return [
         {
             "id": a.id,
@@ -151,10 +169,47 @@ def picks(db: Session = Depends(get_db), user: User = Depends(current_user)):
         for a, k, t in rows
         if k in SIGNALS
     ]
-    return {
-        "enabled": True,
-        "items": rank(db.scalars(live().where(Auction.seller_id != user.id).limit(500)), history),
-    }
+    variant = "variety" if user.id.int % 2 else "relevance"
+    items = rank(
+        db.scalars(live().where(Auction.seller_id != user.id).limit(500)),
+        history,
+        variant == "variety",
+    )
+    if items and (not consent.served_at or consent.served_at < now - timedelta(days=30)):
+        locked = db.scalar(
+            select(DiscoveryConsent)
+            .where(DiscoveryConsent.user_id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if not locked:
+            return {"enabled": False, "items": []}
+        if not locked.served_at or locked.served_at < now - timedelta(days=30):
+            locked.variant = variant
+            locked.served_at = now
+            locked.opened_at = None
+            locked.served_ids = [str(a["id"]) for a in items]
+            db.commit()
+    SERVED.labels(variant).inc()
+    return {"enabled": True, "items": items}
+
+
+@router.post("/opened/{auction_id}", status_code=204)
+def opened(
+    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    row = db.scalar(
+        select(DiscoveryConsent).where(DiscoveryConsent.user_id == user.id).with_for_update()
+    )
+    if (
+        row
+        and row.served_at
+        and row.served_at >= now_utc() - timedelta(hours=24)
+        and not row.opened_at
+        and str(auction_id) in (row.served_ids or [])
+    ):
+        row.opened_at = now_utc()
+        db.commit()
 
 
 @router.get("/similar/{auction_id}")
@@ -205,6 +260,7 @@ def forecast(data: Forecast, db: Session = Depends(get_db), user: User = Depends
         weights = fit(rows)
         source = "Delivered orders"
         count = len(rows)
+    FORECASTS.labels(source).inc()
     return {
         "final_paise": estimate(weights, data.condition, start),
         "source": source,

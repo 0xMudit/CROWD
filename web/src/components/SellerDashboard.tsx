@@ -1,3 +1,4 @@
+import { SellerInsights } from './Intelligence';
 import { Dialog } from './ui/dialog';
 import { Label } from './ui/label';
 import { Button } from './ui/button';
@@ -80,6 +81,7 @@ export default function SellerDashboard({ sellerId, onClose, onEditDraft, onCrea
     <Dialog className="seller-dashboard-dialog" title="Seller studio" onClose={onClose}>
       <Button variant="ghost" className="seller-dashboard-close icon-button" aria-label="Close seller dashboard" onClick={onClose}>×</Button>
       <p className="eyebrow">YOUR SELLER STUDIO</p><h2 id="seller-dashboard-title">Your corner of CROWD.</h2>
+      <SellerInsights/>
       <div className="seller-dashboard-toolbar"><div className="seller-dashboard-tabs" role="tablist" aria-label="Seller dashboard"><Button variant="ghost" role="tab" aria-selected={tab === 'listings'} onClick={() => setTab('listings')}>Listings ({auctions.length})</Button><Button variant="ghost" role="tab" aria-selected={tab === 'orders'} onClick={() => setTab('orders')}>Orders ({orders.length})</Button></div><Button variant="ghost" className="seller-new-listing" onClick={onCreateListing}>＋ New listing</Button></div>
       {error && <p className="form-message form-error" role="alert">{error} <Button variant="ghost" className="activity-retry" onClick={() => setRefresh((value) => value + 1)}>Refresh</Button></p>}{notice && <p className="form-message form-success" role="status">{notice}</p>}
       {loading ? <div className="seller-dashboard-empty" role="status">Loading your listings and orders…</div> : tab === 'listings' ? auctions.length ? <ul className="seller-dashboard-list">{auctions.map((auction) => {

@@ -83,7 +83,8 @@ export function Discovery({
                 <p>
                     Use the last 30 days of views, saves and bids for account
                     picks. Separate from this tab’s spotlight. Up to 200
-                    signals, cleared here when disabled.
+                    signals, cleared here when disabled. We compare two rankings
+                    and record whether you open a first pick within 24 hours.
                 </p>
             )}
             {error && (
@@ -104,7 +105,13 @@ export function Discovery({
                             type="button"
                             key={item.id}
                             variant="ghost"
-                            onClick={() => open(item.id)}
+                            onClick={() => {
+                                if (!source)
+                                    void api
+                                        .pickOpened(item.id)
+                                        .catch(() => {});
+                                open(item.id);
+                            }}
                         >
                             {item.image_urls[0] && (
                                 <img alt="" src={item.image_urls[0]} />

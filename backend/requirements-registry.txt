@@ -1,0 +1,4 @@
+mlflow-skinny>=3.5,<4
+sqlalchemy>=2,<2.1
+alembic>=1.14
+Faker>=37,<41

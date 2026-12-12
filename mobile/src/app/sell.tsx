@@ -1,3 +1,4 @@
+import { Insights } from "../Intelligence";
 import { Forecast } from "../Suggestions";
 import { useState } from "react";
 import { Text } from "react-native";
@@ -139,6 +140,7 @@ export default function Sell() {
     }
     return (
         <Screen>
+            {!draft && <Insights />}
             <Notice value={notice} />
             {draft ? (
                 <Card>

@@ -698,3 +698,7 @@ class DiscoveryConsent(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    variant: Mapped[str | None] = mapped_column(String(12))
+    served_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    served_ids: Mapped[list | None] = mapped_column(JSON)

@@ -258,7 +258,15 @@ async function request<T>(
 }
 
 export type Suggestion = { id:string; title:string; image_urls:string[]; price_paise:number; reason:string; end_at:string };
+export type Insight = {gross_paise:number;paid:number;ended:number;bids:number;bidders:number;live_saves:number;categories:{category:string;bids:number}[]};
+export type Match = {id:string;title:string;city:string;price_paise:number;image_urls:string[]};
+export type Review = {flags:{auction_id:string;bids:number;bidders:number;reasons:string[]}[];experiment:{variant:string;accounts:number;opened:number}[];synthetic_mae_paise:Record<string,number>};
 export const api = {
+  insights:()=>request<Insight>('/v1/discovery/seller'),
+  reviewSignals:()=>request<Review>('/v1/discovery/review'),
+  pickOpened:(id:string)=>request<void>('/v1/discovery/opened/'+encodeURIComponent(id),{method:'POST'}),
+  concepts:(q:string)=>request<{items:Match[]}>('/v1/discovery/search?q='+encodeURIComponent(q),{authenticated:false}),
+  visual:(file:File)=>{const body=new FormData();body.append('file',file);return request<{items:Match[]}>('/v1/discovery/visual',{method:'POST',body})},
   accountPicks: () => request<{enabled:boolean; items:Suggestion[]}>('/v1/discovery/picks'),
   setDiscovery: (enabled:boolean) => request<{enabled:boolean}>('/v1/discovery/preferences',{method:'PUT',body:JSON.stringify({enabled})}),
   viewed: (id:string) => request<void>('/v1/discovery/views/'+encodeURIComponent(id),{method:'POST'}),
