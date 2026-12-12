@@ -6,6 +6,10 @@ import SellerListingWizard from './components/SellerListingWizard';
 import SellerDashboard from './components/SellerDashboard';
 import CheckoutSummary from './components/CheckoutSummary';
 import './styles.css';
+import './vtron.css';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { Plus, Heart } from 'lucide-react';
 
 type ConnectionState = 'checking' | 'online' | 'offline';
 type AuthMode = 'login' | 'register';
@@ -114,17 +118,17 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
             <button type="button" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setCode(devCodes?.email ?? ''); }}>Email</button>
             <button type="button" aria-pressed={channel === 'phone'} onClick={() => { setChannel('phone'); setCode(devCodes?.phone ?? ''); }}>Mobile</button>
           </div>
-          <label>6-digit {channel === 'email' ? 'email' : 'mobile'} code<input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required /></label>
+          <label>6-digit {channel === 'email' ? 'email' : 'mobile'} code<Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required /></label>
           <button type="button" className="text-link" disabled={busy} onClick={() => void resendCodes()}>{busy ? 'Sending…' : 'Resend verification codes'}</button>
         </> : <>
-          {mode === 'register' && <label>Name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></label>}
-          <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          {mode === 'register' && <label>Indian mobile (+91)<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" pattern="\+91[6-9][0-9]{9}" required /></label>}
-          <label>Password<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></label>
+          {mode === 'register' && <label>Name<Input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></label>}
+          <label>Email<Input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          {mode === 'register' && <label>Indian mobile (+91)<Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" pattern="\+91[6-9][0-9]{9}" required /></label>}
+          <label>Password<Input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></label>
         </>}
         {error && <p className="form-message form-error" role="alert">{error}</p>}
         {notice && <p className="form-message form-success" role="status">{notice}</p>}
-        <button className="button button-dark button-wide" type="submit" disabled={busy}>{busy ? 'One moment…' : stage === 'verify' ? `Verify ${channel}` : mode === 'login' ? 'Sign in' : 'Create account'}<Icon name="arrow" size={17} /></button>
+        <Button className="button button-dark button-wide" type="submit" disabled={busy}>{busy ? 'One moment…' : stage === 'verify' ? `Verify ${channel}` : mode === 'login' ? 'Sign in' : 'Create account'}<Icon name="arrow" size={17} /></Button>
       </form>
       {stage === 'credentials' ? <p className="switch-auth">{mode === 'login' ? 'New to CROWD?' : 'Already a member?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p> : <p className="switch-auth">{verified.email ? 'Email verified.' : 'Email verification pending.'} {verified.phone ? 'Mobile verified.' : 'Mobile verification pending.'} <button onClick={() => { setStage('credentials'); setMode('login'); setError(''); setNotice(''); }}>Back to sign in</button></p>}
       <p className="auth-footnote">Verification codes expire after 10 minutes. Your sign-in token stays in memory for this tab.</p>
@@ -193,10 +197,10 @@ function App() {
 
         </nav>
         <div className="header-actions">
-          <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><span className="watch-icon">♡</span><span>Watchlist</span></button>
+          <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><Heart size={18} /><span>Watchlist</span></button>
           {user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
-          {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <button className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></button>}
-          <button className="button button-lime market-sell" onClick={openSellerWizard}>＋ Sell</button>
+          {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></Button>}
+          <Button className="button button-lime market-sell" onClick={openSellerWizard}><Plus /> Sell</Button>
         </div>
       </header>
 
@@ -208,7 +212,7 @@ function App() {
         </div>
         <section id="how-it-works" className="market-guide">
           <div><h2>How auctions work</h2><p>Save an item or bid in rupees. Late bids can extend the timer. If you win, open Orders in your watchlist to check out within 48 hours.</p></div>
-          <button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></button>
+          <Button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></Button>
         </section>
       </main>
 

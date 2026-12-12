@@ -1,3 +1,5 @@
+import { Button } from './ui/button';
+import { Input } from './ui/input';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type CheckoutSummary } from '../lib/api';
 
@@ -61,14 +63,14 @@ export default function CheckoutSummary({ orderId, onClose }: { orderId: string;
       <p className="dialog-copy">Your address and the complete INR total, before secure payment.</p>
       {error && <p className="form-message form-error" role="alert">{error}</p>}
       {notice && <p className="form-message form-success" role="status">{notice}</p>}
-      {paid ? <p className="form-message form-success" role="status">Simulated payment complete. No money moved. Check Orders for shipment updates.</p> : !summary ? error ? <button className="button button-light" onClick={() => { setError(''); void refresh().catch(() => setError('Could not reload checkout.')); }}>Retry</button> : <p role="status">Loading checkout…</p> : <>
+      {paid ? <p className="form-message form-success" role="status">Simulated payment complete. No money moved. Check Orders for shipment updates.</p> : !summary ? error ? <Button variant="outline" className="button button-light" onClick={() => { setError(''); void refresh().catch(() => setError('Could not reload checkout.')); }}>Retry</Button> : <p role="status">Loading checkout…</p> : <>
         <form onChange={() => setDirty(true)} className="checkout-address-form" onSubmit={(event) => void saveAddress(event)}>
           <h3>Delivery address</h3>
-          <label>Full name<input disabled={busy} autoComplete="name" required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
-          <label>Indian mobile<input type="tel" inputMode="tel" disabled={busy} autoComplete="tel" required pattern="\+91[6-9][0-9]{9}" placeholder="+919876543210" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+          <label>Full name<Input disabled={busy} autoComplete="name" required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
+          <label>Indian mobile<Input type="tel" inputMode="tel" disabled={busy} autoComplete="tel" required pattern="\+91[6-9][0-9]{9}" placeholder="+919876543210" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           <label>Address<textarea disabled={busy} autoComplete="street-address" required minLength={8} maxLength={500} rows={2} value={address} onChange={(event) => setAddress(event.target.value)} /></label>
-          <div><label>City<input disabled={busy} autoComplete="address-level2" required minLength={2} maxLength={80} value={city} onChange={(event) => setCity(event.target.value)} /></label><label>PIN code<input inputMode="numeric" disabled={busy} autoComplete="postal-code" required pattern="[1-9][0-9]{5}" maxLength={6} value={pincode} onChange={(event) => setPincode(event.target.value)} /></label></div>
-          <button className="button button-light" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save address & recalculate'}</button>
+          <div><label>City<Input disabled={busy} autoComplete="address-level2" required minLength={2} maxLength={80} value={city} onChange={(event) => setCity(event.target.value)} /></label><label>PIN code<Input inputMode="numeric" disabled={busy} autoComplete="postal-code" required pattern="[1-9][0-9]{5}" maxLength={6} value={pincode} onChange={(event) => setPincode(event.target.value)} /></label></div>
+          <Button variant="outline" className="button button-light" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save address & recalculate'}</Button>
         </form>
         <section className="checkout-breakdown" aria-label="Order price breakdown">
           <h3>Price details</h3>
