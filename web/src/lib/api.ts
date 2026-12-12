@@ -1,4 +1,4 @@
-import { discovery } from '../../../mobile/src/discovery';
+import { discovery } from '../../../mobile/shared/discovery';
 export interface ApiErrorDetail {
   field?: string;
   message?: string;

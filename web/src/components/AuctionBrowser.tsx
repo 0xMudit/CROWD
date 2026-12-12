@@ -1,4 +1,4 @@
-import { discovery } from '../../../mobile/src/discovery';
+import { discovery } from '../../../mobile/shared/discovery';
 import { NativeSelect } from './ui/native-select';
 import { Label } from './ui/label';
 import { Skeleton } from './ui/skeleton';

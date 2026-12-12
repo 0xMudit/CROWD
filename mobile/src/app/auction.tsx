@@ -1,4 +1,4 @@
-import { discovery } from "../discovery";
+import { discovery } from "../../shared/discovery";
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Text, AppState } from "react-native";

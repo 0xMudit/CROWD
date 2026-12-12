@@ -1,4 +1,4 @@
-import { discovery } from "./discovery";
+import { discovery } from "../shared/discovery";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 

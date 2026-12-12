@@ -1,4 +1,4 @@
-import { discovery } from "./discovery";
+import { discovery } from "../shared/discovery";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { Image, Text, View, Pressable } from "react-native";

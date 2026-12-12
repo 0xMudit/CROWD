@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createDiscovery } from '../../../mobile/src/discovery';
+import { createDiscovery } from '../../../mobile/shared/discovery';
 
 const art = { id: '1', category: 'art', status: 'active', starting_price_paise: 50000, end_at: '2030-01-01T00:00:00Z' };
 const guitar = { ...art, id: '2', category: 'music' };
