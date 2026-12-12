@@ -5,3 +5,8 @@ __pycache__/
 .git
 .pytest_cache
 .ruff_cache
+
+.env.beta
+web/node_modules/
+web/dist/
+.beta-studio

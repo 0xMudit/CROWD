@@ -43,11 +43,16 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
   useEffect(() => {
     let current = true;
     setLoading(true); setError('');
-    Promise.all([api.auction(id), api.bidHistory(id)])
-      .then(([detail, history]) => { if (current) { setAuction(detail); setBids(history.items); } })
+    let timer: number;
+    function poll() {
+      Promise.all([api.auction(id), api.bidHistory(id)])
+      .then(([detail, history]) => { if (current) { setAuction(detail); setBids(history.items);
+        if (detail.status === 'active') timer = window.setTimeout(poll, 5000); } })
       .catch((reason: unknown) => { if (current) setError(reason instanceof ApiError ? reason.message : 'Auction details could not be loaded. Please try again.'); })
       .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    }
+    poll();
+    return () => { current = false; window.clearTimeout(timer); };
   }, [id, refresh]);
 
   async function sendBid(amountPaise: number, key: string) {

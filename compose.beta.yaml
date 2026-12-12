@@ -1,0 +1,47 @@
+name: crowd-beta
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: crowd
+      POSTGRES_PASSWORD: ${BETA_DB_PASSWORD:?use beta.ps1}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crowd"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    build: .
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://crowd:${BETA_DB_PASSWORD}@db:5432/crowd
+      JWT_SECRET: ${BETA_JWT:?use beta.ps1}
+      PAYMENT_WEBHOOK_SECRET: ${BETA_WEBHOOK:?use beta.ps1}
+      VERIFICATION_CODE_SECRET: ${BETA_CODE:?use beta.ps1}
+      SIMULATE_CHECKOUT: "true"
+      SETTLEMENT_WORKER_ENABLED: "true"
+      OUTBOX_PUBLISHER_ENABLED: "false"
+      CORS_ORIGINS: ""
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && uvicorn crowd.main:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  web:
+    image: nginx:alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./web/dist:/usr/share/nginx/html:ro
+      - ./beta.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  data:

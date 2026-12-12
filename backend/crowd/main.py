@@ -1094,11 +1094,14 @@ def list_auctions(
     category: str | None = Query(default=None, max_length=40),
     city: str | None = Query(default=None, max_length=80),
     ending_before: datetime | None = None,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=1000000),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    statement = select(Auction).where(Auction.status == AuctionStatus.ACTIVE)
+    now = now_utc()
+    statement = select(Auction).where(
+        Auction.status == AuctionStatus.ACTIVE, Auction.start_at <= now, Auction.end_at > now
+    )
     if q:
         statement = statement.where(Auction.title.ilike(f"%{q.strip()}%"))
     if category:
@@ -1689,6 +1692,7 @@ def checkout_summary(
         },
         "shipping": order_json(order)["shipping"],
         "missing_shipping_fields": missing,
+        "simulation_available": simulation_available(),
         "checkout_eligible": payable and not missing and order.total_paise >= 100,
         "payment_deadline": order.payment_deadline.isoformat(),
         "pricing_policy": "seller_flat_shipping_v1_no_platform_fee_tax_unconfigured",
@@ -1704,6 +1708,48 @@ def get_order(
         raise HTTPException(404, "Order not found")
     if user.id not in (order.buyer_id, order.seller_id):
         raise HTTPException(403, "Order is private")
+    return order_json(order)
+
+
+def simulation_available() -> bool:
+    return (
+        settings.simulate_checkout
+        and settings.app_env.lower() == "development"
+        and not settings.cashfree_client_id
+        and not settings.cashfree_client_secret
+    )
+
+
+@app.post("/v1/orders/{order_id}/simulate-payment", tags=["payments"])
+def simulate_payment(
+    order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
+    if not simulation_available():
+        raise HTTPException(404, "Not found")
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if not order or order.buyer_id != user.id:
+        raise HTTPException(404, "Order not found")
+    event_id = f"simulation:{order.id}"
+    if db.get(PaymentEvent, event_id):
+        return order_json(order)
+    if db.scalar(select(PaymentIntent.id).where(PaymentIntent.order_id == order.id)):
+        raise HTTPException(409, "Provider checkout already started")
+    if not checkout_summary(order_id, db, user)["checkout_eligible"]:
+        raise HTTPException(409, "Order is no longer eligible for checkout")
+    db.add(
+        PaymentEvent(
+            provider_event_id=event_id, order_id=order.id, event_type="payment.simulated"
+        )
+    )
+    order.status = OrderStatus.PAID
+    db.add(
+        OutboxEvent(
+            topic="order.paid",
+            aggregate_id=order.id,
+            payload={"order_id": str(order.id), "simulated": True},
+        )
+    )
+    db.commit()
     return order_json(order)
 
 
