@@ -1,17 +1,9 @@
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Image, Text, Alert, AppState } from "react-native";
+import { Text, Alert, AppState } from "react-native";
 import { randomUUID } from "expo-crypto";
-import {
-    api,
-    ApiError,
-    image,
-    message,
-    money,
-    session,
-    type Lot,
-} from "../client";
-import { Action, Screen, Notice, styles } from "../ui";
+import { api, ApiError, message, money, session, type Lot } from "../client";
+import { PhotoGallery, Action, Screen, Notice, styles } from "../ui";
 
 export default function Detail() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -136,11 +128,7 @@ function LotDetail({ id }: { id: string }) {
             {offline && <Notice value="Unable to refresh. Reconnecting…" />}
             {lot && (
                 <>
-                    <Image
-                        style={styles.photo}
-                        source={{ uri: image(lot.image_urls[0]) }}
-                        accessibilityLabel={lot.title}
-                    />
+                    <PhotoGallery title={lot.title} urls={lot.image_urls} />
                     <Text style={styles.title}>{lot.title}</Text>
                     <Text style={styles.text}>{lot.description}</Text>
                     <Text style={styles.text}>

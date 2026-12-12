@@ -216,10 +216,10 @@ button:not(:disabled) { cursor: pointer }
 .auction-image .art-art,.auction-detail-main-image .art-art {background:linear-gradient(140deg,var(--card),color-mix(in oklch,var(--chart-2) 36%,white))}
 .auction-image .art-music,.auction-detail-main-image .art-music {background:linear-gradient(140deg,var(--card),color-mix(in oklch,var(--chart-4) 44%,white))}
 .market-guide {background:var(--lime)}
-.site-shell dialog {border:1px solid var(--border);border-radius:var(--radius);background:var(--background);color:var(--foreground)}
-.site-shell dialog::backdrop {background:color-mix(in srgb,var(--secondary) 55%,transparent)}
-.site-shell dialog :is(input,textarea,select) {border-radius:calc(var(--radius) - 10px);border-color:var(--input);color:var(--foreground)}
-.site-shell dialog :is(h2,h3) {letter-spacing:-.035em}
+[data-slot="dialog-content"] {border:1px solid var(--border);border-radius:var(--radius);background:var(--background);color:var(--foreground)}
+[data-slot="dialog-content"]::backdrop {background:color-mix(in srgb,var(--secondary) 55%,transparent)}
+[data-slot="dialog-content"] :is(input,textarea,select) {border-radius:calc(var(--radius) - 10px);border-color:var(--input);color:var(--foreground)}
+[data-slot="dialog-content"] :is(h2,h3) {letter-spacing:-.035em}
 @media(max-width:620px) {
   .auction-card-copy {padding:10px}
   .auction-search [data-slot="button"] {font-size:12px;gap:3px}
@@ -254,8 +254,8 @@ html.dark {
 .dark .filter-selected .category-art {color:#abc4ff}
 .dark :is(.form-error,.bid-error,.checkout-incomplete,[role="alert"]) {color:#ffaca7;background:#361c23}
 .dark :is(.form-success,.checkout-ready,.status-active,.status-paid) {color:#99ebcc;background:#112e26}
-.dark .site-shell dialog {background:var(--card)}
-.dark .site-shell dialog::backdrop {background:#000b}
+.dark [data-slot="dialog-content"] {background:var(--card)}
+.dark [data-slot="dialog-content"]::backdrop {background:#000b}
 .dark :is(.button-dark,.button-lime,.button-dark:hover,.button-lime:hover) {color:white;background:var(--primary)}
 .dark .seed-panel {margin:1rem 5.5% 0;color:#bcd1ff}
 .seed-panel summary {cursor:pointer}
@@ -265,3 +265,28 @@ html.dark {
 .dark .auction-card .auction-image {position:relative}
 .dark .auction-card .auction-image img {z-index:1}
 .dark .auction-card .auction-category {z-index:2}
+
+[data-slot="native-select-wrapper"] { width:100%;min-width:0 }
+[data-slot="native-select-wrapper"] select { padding-right:30px; height:auto; min-height:44px }
+[data-slot="label"]:has(:is(input,textarea,select)) { display:grid;gap:8px;min-width:0 }
+[data-slot="button"].auction-image {display:grid;height:auto;padding:0;min-width:0;white-space:normal}
+[data-slot="button"].filter-chip {height:auto;padding:6px 0}
+[data-slot="button"].auction-image .category-art {width:100%;height:100%}
+[data-slot="button"].filter-chip .category-art {width:58px;height:58px}
+[data-slot="button"][data-variant="ghost"] {border:0;white-space:normal}
+[data-slot="button"][data-variant="ghost"]:hover {color:#b7cbff}
+.photo-editor {padding:16px;border:1px dashed var(--input);border-radius:var(--radius);background:var(--muted)}
+.photo-editor p {font-size:13px;color:var(--subtle)}
+.photo-editor input[type=file] {padding:8px;height:auto;cursor:pointer}
+.photo-editor input::file-selector-button {border:0;border-radius:16px;background:var(--primary);color:white;padding:8px 12px;margin-right:10px}
+.photo-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:12px;margin-top:12px}
+.photo-grid img {width:100%;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:12px;margin-bottom:6px}
+.photo-grid button {font-size:12px;padding:4px 8px}
+.auction-detail-thumbs {display:flex;overflow:auto;gap:8px;padding:4px}
+.auction-detail-thumbs button {padding:0;width:64px;height:64px;overflow:hidden}
+.auction-detail-thumbs button[aria-pressed=true] {outline:2px solid var(--ring)}
+.auction-detail-thumbs button img {width:100%;height:100%;object-fit:cover}
+
+.auth-dialog {max-height:92dvh;overflow:auto}
+[data-slot="dialog-content"] > h2.sr-only {margin:-1px;padding:0}
+[data-slot="dialog-content"] :is(button,input,textarea,select) {font-family:var(--font-sans)}

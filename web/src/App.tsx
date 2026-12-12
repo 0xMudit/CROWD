@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Dialog } from './components/ui/dialog';
+import { NativeSelect } from './components/ui/native-select';
+import { Label } from './components/ui/label';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, publicPractice, hasAccessToken, setAccessToken, type User } from './lib/api';
 import AuctionBrowser from './components/AuctionBrowser';
 import BuyerActivity from './components/BuyerActivity';
@@ -25,7 +28,6 @@ function Icon({ name, size = 20 }: { name: 'search' | 'arrow' | 'spark' | 'menu'
 }
 
 function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user: User) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,7 +43,6 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +56,6 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
           setAccessToken(result.access_token);
           const user = await api.me();
           onLogin(user);
-          dialog.current?.close();
         } else {
           const nextChannel = result.email_verified ? 'phone' : 'email';
           setChannel(nextChannel);
@@ -76,7 +76,6 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
         setAccessToken(token.access_token);
         const user = await api.me();
         onLogin(user);
-        dialog.current?.close();
       }
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 403 && stage === 'credentials') {
@@ -116,42 +115,42 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
         setError(reason instanceof ApiError ? reason.message : 'Please try again.');
       } finally { setBusy(false); }
     }
-    return <dialog ref={dialog} className="auth-dialog" aria-labelledby="guest-title" onCancel={onClose}>
-      <button className="dialog-close icon-button" aria-label="Close" onClick={onClose}>×</button>
+    return <Dialog className="auth-dialog" title="Guest account" onClose={onClose}>
+      <Button variant="ghost" className="dialog-close icon-button" aria-label="Close" onClick={onClose}>×</Button>
       <h2 id="guest-title">Try a practice auction</h2>
       <p>Bid with a fictional identity for up to three hours in this tab. Closing the tab or signing out ends access. No payments or deliveries.</p>
       {error && <p role="alert">{error}</p>}
       <Button className="button button-wide" disabled={busy} onClick={() => void join()}>Continue as guest</Button>
-    </dialog>;
+    </Dialog>;
   }
 
   return (
-    <dialog ref={dialog} className="auth-dialog" aria-labelledby="auth-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
-      <button className="dialog-close icon-button" aria-label="Close sign in" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+    <Dialog className="auth-dialog" title="CROWD account" onClose={onClose}>
+      <Button variant="ghost" className="dialog-close icon-button" aria-label="Close sign in" onClick={onClose}><Icon name="close" /></Button>
       <p className="eyebrow">YOUR PLACE IN THE CROWD</p>
       <h2 id="auth-title">{stage === 'verify' ? 'Verify your details.' : mode === 'login' ? 'Welcome back.' : 'Come on in.'}</h2>
       <p className="dialog-copy">{stage === 'verify' ? 'Check your email and Indian mobile for a one-time code.' : 'Good things find their people.'}</p>
       <form onSubmit={submit} className="auth-form">
         {stage === 'verify' ? <>
           <div className="verification-channel" role="group" aria-label="Verification method">
-            <button type="button" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setCode(devCodes?.email ?? ''); }}>Email</button>
-            <button type="button" aria-pressed={channel === 'phone'} onClick={() => { setChannel('phone'); setCode(devCodes?.phone ?? ''); }}>Mobile</button>
+            <Button variant="ghost" type="button" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setCode(devCodes?.email ?? ''); }}>Email</Button>
+            <Button variant="ghost" type="button" aria-pressed={channel === 'phone'} onClick={() => { setChannel('phone'); setCode(devCodes?.phone ?? ''); }}>Mobile</Button>
           </div>
-          <label>6-digit {channel === 'email' ? 'email' : 'mobile'} code<Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required /></label>
-          <button type="button" className="text-link" disabled={busy} onClick={() => void resendCodes()}>{busy ? 'Sending…' : 'Resend verification codes'}</button>
+          <Label>6-digit {channel === 'email' ? 'email' : 'mobile'} code<Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required /></Label>
+          <Button variant="ghost" type="button" className="text-link" disabled={busy} onClick={() => void resendCodes()}>{busy ? 'Sending…' : 'Resend verification codes'}</Button>
         </> : <>
-          {mode === 'register' && <label>Name<Input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></label>}
-          <label>Email<Input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          {mode === 'register' && <label>Indian mobile (+91)<Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" pattern="\+91[6-9][0-9]{9}" required /></label>}
-          <label>Password<Input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></label>
+          {mode === 'register' && <Label>Name<Input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={80} required /></Label>}
+          <Label>Email<Input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></Label>
+          {mode === 'register' && <Label>Indian mobile (+91)<Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" pattern="\+91[6-9][0-9]{9}" required /></Label>}
+          <Label>Password<Input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} maxLength={128} required /></Label>
         </>}
         {error && <p className="form-message form-error" role="alert">{error}</p>}
         {notice && <p className="form-message form-success" role="status">{notice}</p>}
         <Button className="button button-dark button-wide" type="submit" disabled={busy}>{busy ? 'One moment…' : stage === 'verify' ? `Verify ${channel}` : mode === 'login' ? 'Sign in' : 'Create account'}<Icon name="arrow" size={17} /></Button>
       </form>
-      {stage === 'credentials' ? <p className="switch-auth">{mode === 'login' ? 'New to CROWD?' : 'Already a member?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p> : <p className="switch-auth">{verified.email ? 'Email verified.' : 'Email verification pending.'} {verified.phone ? 'Mobile verified.' : 'Mobile verification pending.'} <button onClick={() => { setStage('credentials'); setMode('login'); setError(''); setNotice(''); }}>Back to sign in</button></p>}
+      {stage === 'credentials' ? <p className="switch-auth">{mode === 'login' ? 'New to CROWD?' : 'Already a member?'} <Button variant="ghost" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</Button></p> : <p className="switch-auth">{verified.email ? 'Email verified.' : 'Email verification pending.'} {verified.phone ? 'Mobile verified.' : 'Mobile verification pending.'} <Button variant="ghost" onClick={() => { setStage('credentials'); setMode('login'); setError(''); setNotice(''); }}>Back to sign in</Button></p>}
       <p className="auth-footnote">Verification codes expire after 10 minutes. Your sign-in token stays in memory for this tab.</p>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -173,8 +172,8 @@ function PracticeGenerator({ categories }: { categories: string[] }) {
   return <details className="seed-panel">
     <summary>Generate practice listings</summary>
     <form onSubmit={generate}>
-      <select aria-label="Scenario" name="scenario">{['mixed','live','ending','scheduled','reserve'].map(item => <option key={item}>{item}</option>)}</select>
-      <select aria-label="Listing category" name="category"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
+      <NativeSelect aria-label="Scenario" name="scenario">{['mixed','live','ending','scheduled','reserve'].map(item => <option key={item}>{item}</option>)}</NativeSelect>
+      <NativeSelect aria-label="Listing category" name="category"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</NativeSelect>
       <Input aria-label="Listing count" name="count" type="number" required min={1} max={32} defaultValue={8} />
       <Button disabled={busy}>Generate</Button>
     </form>
@@ -239,16 +238,16 @@ function App() {
       <div className="topline"><span>{publicPractice ? 'PRACTICE BETA · NO REAL PAYMENTS OR SHIPPING' : import.meta.env.VITE_PRIVATE_BETA === 'true' ? 'PRIVATE BETA · FAKE DATA ONLY · NO REAL PAYMENTS OR SHIPPING' : 'GOOD FINDS. FAIR BIDS. A LITTLE BIT OF LUCK.'}</span><span>MADE FOR INDIA <i aria-hidden="true">✳</i></span></div>
       <header className="site-header">
         <a className="brand" href="#top" aria-label="CROWD home"><span className="brand-mark"><img src="/logo.webp" alt="" /></span><span className="brand-word">CROWD<span className="brand-dot">.</span><small>THE GOOD STUFF GOES AROUND</small></span></a>
-        <button className="mobile-menu-button icon-button" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}><Icon name={mobileMenuOpen ? 'close' : 'menu'} /></button>
+        <Button variant="ghost" className="mobile-menu-button icon-button" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}><Icon name={mobileMenuOpen ? 'close' : 'menu'} /></Button>
         <nav className={`main-nav ${mobileMenuOpen ? 'nav-open' : ''}`} aria-label="Main navigation">
           <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Discover</a>
           <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
 
         </nav>
         <div className="header-actions">
-          <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><Heart size={18} /><span>Watchlist</span></button>
-          {!publicPractice && user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
-          {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>{publicPractice ? 'Join beta' : 'Sign in'} <Icon name="arrow" size={16} /></Button>}
+          <Button variant="ghost" className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><Heart size={18} /><span>Watchlist</span></Button>
+          {!publicPractice && user && <Button variant="ghost" className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</Button>}
+          {user ? <Button variant="ghost" className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></Button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>{publicPractice ? 'Join beta' : 'Sign in'} <Icon name="arrow" size={16} /></Button>}
           {!publicPractice && <Button className="button button-lime market-sell" onClick={openSellerWizard}><Plus /> Sell</Button>}
         </div>
       </header>
@@ -268,7 +267,7 @@ function App() {
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
-      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button>{publicPractice ? <a href="#how-it-works"><span>?</span>Guide</a> : <><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</button></>}</nav>
+      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><Button variant="ghost" onClick={openActivity}><span>♡</span>Saved</Button>{publicPractice ? <a href="#how-it-works"><span>?</span>Guide</a> : <><Button variant="ghost" onClick={openSellerWizard}><span>＋</span>Sell</Button><Button variant="ghost" onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</Button></>}</nav>
       {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
       {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} onCheckout={(orderId) => { setActivityOpen(false); setCheckoutOrderId(orderId); }} />}
       {checkoutOrderId && <CheckoutSummary orderId={checkoutOrderId} onClose={() => setCheckoutOrderId(null)} />}

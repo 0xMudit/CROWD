@@ -25,7 +25,9 @@ export const saveSession = (value: string) =>
         ? SecureStore.setItemAsync(key, value)
         : SecureStore.deleteItemAsync(key);
 export const image = (url: string) =>
-    url?.startsWith("/practice/") ? base + url : url;
+    url?.startsWith("/practice/") || url?.startsWith("/v1/media/photos/")
+        ? base + url
+        : url;
 export const money = (v: number) =>
     new Intl.NumberFormat("en-IN", {
         style: "currency",
@@ -71,6 +73,7 @@ export async function api<T>(
     const headers: Record<string, string> = {
         "Content-Type": "application/json",
     };
+    if (data instanceof FormData) delete headers["Content-Type"];
     if (token) headers.Authorization = "Bearer " + token;
     if (retry) headers["Idempotency-Key"] = retry;
     const controller = new AbortController();
@@ -79,7 +82,12 @@ export async function api<T>(
         const res = await fetch(base + "/v1/" + path, {
             method,
             headers,
-            body: data ? JSON.stringify(data) : undefined,
+            body:
+                data instanceof FormData
+                    ? data
+                    : data
+                      ? JSON.stringify(data)
+                      : undefined,
             signal: controller.signal,
         });
         if (res.status === 401 && token && token === (await session()))

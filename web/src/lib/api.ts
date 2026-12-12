@@ -227,7 +227,7 @@ async function request<T>(
   const { authenticated = true, ...init } = options;
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (authenticated && accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
   let response: Response;
@@ -257,10 +257,14 @@ async function request<T>(
 
 export const api = {
   uploadPhoto: async (file: File) => {
-    const form = await request<{key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
+    const form = await request<{local?:boolean; key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
       method: 'POST', body: JSON.stringify({filename:file.name,mime:file.type,size:file.size}),
     });
     const body = new FormData();
+    if (form.local) {
+      body.append('file', file);
+      return (await request<{url:string}>('/v1/media/local', {method:'POST', body})).url;
+    }
     for (const [key,value] of Object.entries(form.fields)) body.append(key,value);
     body.append('file', file);
     const response = await fetch(form.url, {method:'POST',body,credentials:'omit'});

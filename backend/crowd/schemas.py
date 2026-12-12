@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -142,12 +142,16 @@ class SellerReviewReportDecisionInput(BaseModel):
     status: Literal["resolved", "dismissed"]
 
 
+LocalPhoto = Annotated[str, Field(pattern=r"^/v1/media/photos/[a-f0-9]{32}/[a-f0-9]{64}\.jpg$")]
+ListingPhoto = HttpUrl | LocalPhoto
+
+
 class AuctionCreate(BaseModel):
     title: str = Field(min_length=5, max_length=140)
     description: str = Field(min_length=20, max_length=5000)
     category: str = Field(min_length=2, max_length=40)
     condition: str = Field(pattern=r"^(new|like_new|good|fair|collectible)$")
-    image_urls: list[HttpUrl] = Field(min_length=1, max_length=10)
+    image_urls: list[ListingPhoto] = Field(min_length=1, max_length=10)
     city: str = Field(min_length=2, max_length=80)
     pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
     starting_price_paise: int = Field(gt=0, le=2_000_000_000)
@@ -166,8 +170,8 @@ class AuctionCreate(BaseModel):
 
     @field_validator("image_urls")
     @classmethod
-    def require_https_images(cls, values: list[HttpUrl]) -> list[HttpUrl]:
-        if any(url.scheme != "https" for url in values):
+    def require_https_images(cls, values: list[ListingPhoto]) -> list[ListingPhoto]:
+        if any(isinstance(url, HttpUrl) and url.scheme != "https" for url in values):
             raise ValueError("Image URLs must use HTTPS")
         return values
 
@@ -197,7 +201,7 @@ class AuctionPatch(BaseModel):
     description: str | None = Field(default=None, min_length=20, max_length=5000)
     category: str | None = Field(default=None, min_length=2, max_length=40)
     condition: str | None = Field(default=None, pattern=r"^(new|like_new|good|fair|collectible)$")
-    image_urls: list[HttpUrl] | None = Field(default=None, min_length=1, max_length=10)
+    image_urls: list[ListingPhoto] | None = Field(default=None, min_length=1, max_length=10)
     city: str | None = Field(default=None, min_length=2, max_length=80)
     pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
     starting_price_paise: int | None = Field(default=None, gt=0, le=2_000_000_000)
@@ -208,8 +212,10 @@ class AuctionPatch(BaseModel):
 
     @field_validator("image_urls")
     @classmethod
-    def require_https_images(cls, values: list[HttpUrl] | None) -> list[HttpUrl] | None:
-        if values is not None and any(url.scheme != "https" for url in values):
+    def require_https_images(cls, values: list[ListingPhoto] | None) -> list[ListingPhoto] | None:
+        if values is not None and any(
+            isinstance(url, HttpUrl) and url.scheme != "https" for url in values
+        ):
             raise ValueError("Image URLs must use HTTPS")
         return values
 

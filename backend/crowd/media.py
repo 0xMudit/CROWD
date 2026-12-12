@@ -5,13 +5,15 @@ import io
 import re
 import uuid
 from functools import lru_cache
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from crowd.config import settings
 from crowd.models import User
@@ -27,8 +29,81 @@ def client(service: str):
     return boto3.client(service, region_name=settings.aws_region)
 
 
-def enabled():
+def normalize(raw, expected):
+    try:
+        if not 0 < len(raw) <= MAX_BYTES:
+            raise HTTPException(413, "Photos must be 5 MB or smaller")
+        with Image.open(io.BytesIO(raw), formats=[expected]) as image:
+            if image.width * image.height > 16000000 or getattr(image, "is_animated", False):
+                raise HTTPException(422, "Use a still image under 16 megapixels")
+            clean = ImageOps.exif_transpose(image).convert("RGB")
+            clean.thumbnail((1920, 1920))
+            clean.info.clear()
+            output = io.BytesIO()
+            clean.save(output, "JPEG", quality=88)
+        pixels = output.getvalue()
+        return pixels
+    except (OSError, ValueError, Image.DecompressionBombError, SyntaxError):
+        raise HTTPException(422, "Could not decode image") from None
+
+
+def local():
     return bool(
+        settings.local_photo_dir and settings.app_env == "development" and not settings.media_bucket
+    )
+
+
+def save_photo(raw, expected, owner):
+    pixels = normalize(raw, expected)
+    folder = Path(settings.local_photo_dir) / owner
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(pixels).hexdigest() + ".jpg"
+    temp = folder / uuid.uuid4().hex
+    try:
+        temp.write_bytes(pixels)
+        temp.replace(folder / name)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"url": f"/v1/media/photos/{owner}/{name}"}
+
+
+@router.post("/local")
+async def local_upload(request: Request, user: User = Depends(current_user)):
+    if not local():
+        raise HTTPException(404, "Not found")
+    require_seller(user)
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > MAX_BYTES + 65536:
+        raise HTTPException(413, "Choose a file of at most 5 MB")
+    async with request.form(max_files=1, max_fields=0) as form:
+        photo = form.get("file")
+        if not photo or not getattr(photo, "filename", None):
+            raise HTTPException(422, "Choose one photo")
+        expected = FORMATS.get(PurePath(photo.filename).suffix.lower()[1:])
+        if not expected or photo.content_type != "image/" + expected.lower():
+            raise HTTPException(422, "Choose JPEG, PNG or WebP")
+        raw = await photo.read(MAX_BYTES + 1)
+        return await run_in_threadpool(save_photo, raw, expected, user.id.hex)
+
+
+@router.get("/photos/{owner}/{name}")
+def photo(owner: str, name: str):
+    if (
+        not local()
+        or not re.fullmatch("[a-f0-9]{32}", owner)
+        or not re.fullmatch(r"[a-f0-9]{64}\.jpg", name)
+    ):
+        raise HTTPException(404, "Photo not found")
+    path = Path(settings.local_photo_dir) / owner / name
+    if not path.is_file():
+        raise HTTPException(404, "Photo not found")
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"}
+    )
+
+
+def enabled():
+    return local() or bool(
         settings.media_bucket and re.fullmatch(r"https://[A-Za-z0-9.-]+", settings.media_cdn)
     )
 
@@ -52,6 +127,8 @@ def upload(data: Upload, user: User = Depends(current_user)):
     ext = PurePath(data.filename).suffix.lower()[1:]
     if ext not in FORMATS or data.mime != "image/" + FORMATS[ext].lower():
         raise HTTPException(422, "Choose a JPEG, PNG or WebP image")
+    if local():
+        return {"local": True}
     key = f"quarantine/{user.id}/{uuid.uuid4().hex}.{ext}"
     form = client("s3").generate_presigned_post(
         Bucket=settings.media_bucket,
@@ -70,6 +147,8 @@ class Completion(BaseModel):
 @router.post("/approve")
 def approve(data: Completion, user: User = Depends(current_user)):
     require_seller(user)
+    if local():
+        raise HTTPException(404, "Not found")
     key = data.key
     if not re.fullmatch(rf"quarantine/{user.id}/[a-f0-9]{{32}}\.(jpeg|jpg|png|webp)", key):
         raise HTTPException(422, "Invalid upload reference")
@@ -91,15 +170,7 @@ def approve(data: Completion, user: User = Depends(current_user)):
         if verdict != "NO_THREATS_FOUND":
             raise HTTPException(422, "Image failed malware check")
         raw = storage.get_object(**source)["Body"].read(MAX_BYTES + 1)
-        with Image.open(io.BytesIO(raw), formats=[expected]) as image:
-            if image.width * image.height > 16000000 or getattr(image, "is_animated", False):
-                raise HTTPException(422, "Use a still image under 16 megapixels")
-            clean = ImageOps.exif_transpose(image).convert("RGB")
-            clean.thumbnail((1920, 1920))
-            clean.info.clear()
-            output = io.BytesIO()
-            clean.save(output, "JPEG", quality=88)
-        pixels = output.getvalue()
+        pixels = normalize(raw, expected)
         result = client("rekognition").detect_moderation_labels(
             Image={"Bytes": pixels}, MinConfidence=60
         )
@@ -118,6 +189,13 @@ def approve(data: Completion, user: User = Depends(current_user)):
 
 def require_approved(urls, user):
     if settings.app_env == "development" and not settings.media_bucket:
+        for url in urls:
+            if str(url).startswith("https://"):
+                continue
+            prefix = f"/v1/media/photos/{user.id.hex}/"
+            if not local() or not str(url).startswith(prefix):
+                raise HTTPException(422, "Choose one of your own photos")
+            photo(user.id.hex, str(url)[len(prefix) :])
         return
     require_seller(user)
     for url in urls:

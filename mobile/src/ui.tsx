@@ -1,4 +1,6 @@
 import {
+    Image,
+    View,
     Pressable,
     Text,
     TextInput,
@@ -6,7 +8,8 @@ import {
     StyleSheet,
     type TextInputProps,
 } from "react-native";
-import type { ReactNode } from "react";
+import { image } from "./client";
+import { useState, type ReactNode } from "react";
 
 export const colors = {
     background: "#000",
@@ -43,10 +46,12 @@ export function Screen({ children }: { children: ReactNode }) {
     );
 }
 export function Action({
+    variant = "default",
     title,
     onPress,
     disabled = false,
 }: {
+    variant?: "default" | "outline" | "destructive";
     title: string;
     onPress: () => void;
     disabled?: boolean;
@@ -58,7 +63,14 @@ export function Action({
             accessibilityLabel={title}
             onPress={onPress}
             style={({ pressed }) => ({
-                backgroundColor: colors.primary,
+                backgroundColor:
+                    variant === "destructive"
+                        ? "#832932"
+                        : variant === "outline"
+                          ? colors.surface
+                          : colors.primary,
+                borderWidth: 1,
+                borderColor: variant === "outline" ? "#3b4255" : "transparent",
                 opacity: disabled || pressed ? 0.55 : 1,
                 borderRadius: 21,
                 minHeight: 48,
@@ -79,19 +91,26 @@ export function Action({
 }
 export function Field({ placeholder, ...props }: TextInputProps) {
     return (
-        <TextInput
-            placeholder={placeholder}
-            accessibilityLabel={placeholder}
-            placeholderTextColor="#aeb6cf"
-            style={{
-                backgroundColor: "#202431",
-                color: "white",
-                padding: 14,
-                borderRadius: 14,
-                minHeight: 48,
-            }}
-            {...props}
-        />
+        <View style={{ gap: 6 }}>
+            <Text
+                style={{ color: colors.muted, fontSize: 14, fontWeight: "600" }}
+            >
+                {placeholder}
+            </Text>
+            <TextInput
+                placeholder={placeholder}
+                accessibilityLabel={placeholder}
+                placeholderTextColor="#aeb6cf"
+                style={{
+                    backgroundColor: "#202431",
+                    color: "white",
+                    padding: 14,
+                    borderRadius: 14,
+                    minHeight: 48,
+                }}
+                {...props}
+            />
+        </View>
     );
 }
 export function Notice({ value }: { value: string }) {
@@ -100,4 +119,82 @@ export function Notice({ value }: { value: string }) {
             {value}
         </Text>
     ) : null;
+}
+
+export function PhotoGallery({
+    urls,
+    title,
+    update,
+}: {
+    urls: string[];
+    title: string;
+    update?: (next: string[]) => void;
+}) {
+    const [selection, select] = useState<string>();
+    if (!urls.length) return null;
+    const current = selection && urls.includes(selection) ? selection : urls[0];
+    return (
+        <View style={{ gap: 10 }}>
+            <Image
+                style={styles.photo}
+                resizeMode="contain"
+                source={{ uri: image(current) }}
+                accessibilityLabel={
+                    title + " photo " + (urls.indexOf(current) + 1)
+                }
+            />
+            {urls.length > 1 && (
+                <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
+                    {urls.map((url, index) => (
+                        <Pressable
+                            key={url + index}
+                            accessibilityRole="button"
+                            accessibilityLabel={"View photo " + (index + 1)}
+                            accessibilityState={{ selected: current === url }}
+                            onPress={() => select(url)}
+                        >
+                            <Image
+                                source={{ uri: image(url) }}
+                                style={{
+                                    width: 72,
+                                    height: 72,
+                                    borderRadius: 12,
+                                    borderWidth: 2,
+                                    borderColor:
+                                        current === url
+                                            ? "#83a7ff"
+                                            : "transparent",
+                                }}
+                            />
+                        </Pressable>
+                    ))}
+                </ScrollView>
+            )}
+            {update && (
+                <>
+                    <Action
+                        variant="outline"
+                        title={
+                            urls[0] === current ? "Cover photo" : "Set as cover"
+                        }
+                        disabled={urls[0] === current}
+                        onPress={() =>
+                            update([
+                                current,
+                                ...urls.filter((url) => url !== current),
+                            ])
+                        }
+                    />
+                    <Action
+                        variant="destructive"
+                        title="Remove selected photo"
+                        onPress={() => {
+                            update(urls.filter((url) => url !== current));
+                            select(undefined);
+                        }}
+                    />
+                </>
+            )}
+        </View>
+    );
 }

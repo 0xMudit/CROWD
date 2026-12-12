@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     writes_per_minute: int = Field(default=90,ge=1)
     churn_threshold: int = Field(default=12,ge=2)
     failure_threshold: int = Field(default=3,ge=2)
+    local_photo_dir: str = ""
     media_bucket: str = ""
     media_cdn: str = ""
     aws_region: str = "ap-south-1"
