@@ -190,50 +190,26 @@ function App() {
         <nav className={`main-nav ${mobileMenuOpen ? 'nav-open' : ''}`} aria-label="Main navigation">
           <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Discover</a>
           <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
-          <button className="nav-text-button" onClick={() => { openSellerWizard(); setMobileMenuOpen(false); }}>Sell with us</button>
+
         </nav>
         <div className="header-actions">
           <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><span className="watch-icon">♡</span><span>Watchlist</span></button>
           {user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
           {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <button className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></button>}
+          <button className="button button-lime market-sell" onClick={openSellerWizard}>＋ Sell</button>
         </div>
       </header>
 
       <main id="top">
-        <section className="hero" id="discover" aria-labelledby="hero-title">
-          <div className="hero-copy">
-            <p className="eyebrow"><span className="live-dot" /> THE MARKETPLACE WITH A PULSE</p>
-            <h1 id="hero-title">The good stuff<br />goes <em>around.</em></h1>
-            <p className="hero-intro">Rare finds, real people, and that little rush when the countdown hits zero. Find your thing. Make it yours.</p>
-            <div className="hero-actions"><button className="button button-dark" onClick={() => document.querySelector('#how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>How CROWD works <Icon name="arrow" size={17} /></button><button className="text-link" onClick={() => document.getElementById('auction-query')?.focus()}>Start bidding <span>↗</span></button></div>
-            <div className="hero-meta"><div className="avatar-stack" aria-hidden="true"><span>R</span><span>A</span><span>M</span><span>+</span></div><p>Good finds have a way<br />of finding good people.</p></div>
-          </div>
-          <div className="hero-art" aria-label="CROWD marketplace illustration">
-            <div className="art-caption art-caption-top"><span>01 / THE THRILL</span><Icon name="spark" size={17} /></div>
-            <div className="art-ring ring-one"/><div className="art-ring ring-two"/>
-            <div className="art-ticket"><span>LIVE AUCTIONS</span><strong>One of one.<br />Only for now.</strong><span className="ticket-stamp">C</span></div>
-            <div className="art-sticker"><span>NO<br />TWO<br />ALIKE</span><b>✳</b></div>
-            <p className="art-side-note">A GOOD FIND<br />IS A FEELING.</p>
-            <div className="art-caption art-caption-bottom"><span>FOUND IN INDIA</span><span>EST. 2026</span></div>
-          </div>
-        </section>
-
-        <section className="ticker" aria-label="Marketplace values"><div className="ticker-track"><span>FIND YOUR RARE</span><b>✳</b><span>BACK THE THINGS YOU LOVE</span><b>✳</b><span>GOOD FINDS. FAIR BIDS.</span><b>✳</b><span>FIND YOUR RARE</span><b>✳</b><span>BACK THE THINGS YOU LOVE</span><b>✳</b></div></section>
-
-        <section className="intro-section" id="how-it-works">
-          <div className="section-label"><span>01</span><span>WHAT IS CROWD?</span></div>
-          <div className="intro-content"><h2>Not another shop.<br /><em>A little more human.</em></h2><div className="intro-side"><p>CROWD is where the things you won't find twice meet the people who know what they're worth. Every bid is a story moving forward.</p><div className={`api-status api-${connection}`} role="status"><span />{connection === 'checking' ? 'Connecting to CROWD' : connection === 'online' ? 'Marketplace API connected' : 'API offline — start the local backend'}</div></div></div>
-        </section>
-
+        <div id="discover">
+          <h1 className="sr-only">CROWD live auctions in India</h1>
+          {connection === 'offline' && <p role="alert">Unable to connect. Refresh to reconnect to the marketplace.</p>}
         <AuctionBrowser categories={categories} isAuthenticated={user !== null} onSignIn={() => setAuthOpen(true)} />
-
-        <section className="categories-section" aria-labelledby="categories-title">
-          <div className="section-head"><div><p className="eyebrow">A WORLD OF GOOD THINGS</p><h2 id="categories-title">A little of <em>everything.</em></h2></div><span className="category-count">{categories.length ? `${String(categories.length).padStart(2, '0')} CATEGORIES` : 'COMING INTO FOCUS'}</span></div>
-          <div className="category-list" aria-live="polite">{categories.length ? categories.map((category, index) => <div className="category-chip" key={category}><span className="category-number">0{index + 1}</span><span>{category.replaceAll('_', ' ')}</span><Icon name="arrow" size={16} /></div>) : <p className="category-empty">Categories will appear when the CROWD API is online.</p>}</div>
-          <p className="next-note"><Icon name="spark" size={17} /> New categories appear as the community lists more one-of-a-kind finds.</p>
+        </div>
+        <section id="how-it-works" className="market-guide">
+          <div><h2>How auctions work</h2><p>Save an item or bid in rupees. Late bids can extend the timer. If you win, open Orders in your watchlist to check out within 48 hours.</p></div>
+          <button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></button>
         </section>
-
-        <section className="closing-cta"><div className="cta-star">✳</div><p className="eyebrow">YOU'RE RIGHT ON TIME</p><h2>The next great find<br />could be <em>yours.</em></h2><button className="button button-lime" onClick={() => setAuthOpen(true)}>Get in the crowd <Icon name="arrow" size={17} /></button><p className="cta-fine">CROWD is an early marketplace prototype. Payments and seller checks are sandbox-only.</p></section>
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>

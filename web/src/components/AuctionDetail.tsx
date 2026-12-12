@@ -1,3 +1,4 @@
+import CategoryArt from './CategoryArt';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type Auction, type BidHistoryItem, type SellerProfile } from '../lib/api';
 
@@ -113,7 +114,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
       {!loading && error && <div className="auction-detail-message" role="alert"><h2>Could not open this auction.</h2><p>{error}</p><button className="button button-dark" onClick={() => setRefresh((value) => value + 1)}>Try again</button></div>}
       {!loading && !error && auction && <div className="auction-detail-layout">
         <div className="auction-detail-gallery">
-          <div className="auction-detail-main-image">{auction.image_urls[0] ? <img src={auction.image_urls[0]} alt={auction.title} /> : <span aria-hidden="true">C<em>✳</em></span>}</div>
+          <div className="auction-detail-main-image">{auction.image_urls[0] ? <img src={auction.image_urls[0]} alt={auction.title} /> : <CategoryArt name={auction.category} />}</div>
           {auction.image_urls.length > 1 && <div className="auction-detail-thumbs">{auction.image_urls.slice(1, 6).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${auction.title}, image ${index + 2}`} loading="lazy" />)}</div>}
           <p className="auction-detail-description">{auction.description}</p>
           <section className="bid-history" aria-labelledby="bid-history-title"><h3 id="bid-history-title">Bid history <span>{bids.length}</span></h3>{bids.length ? <ol>{bids.map((bid, index) => <li key={`${bid.created_at}-${index}`}><span><strong>{money(bid.amount_paise)}</strong><small>{bid.bidder}</small></span><time dateTime={bid.created_at}>{time(bid.created_at)}</time></li>)}</ol> : <p>No bids yet. You could be the first.</p>}</section>

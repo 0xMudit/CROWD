@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type Auction } from '../lib/api';
+import CategoryArt from './CategoryArt';
 import AuctionDetail from './AuctionDetail';
 
 const PAGE_SIZE = 12;
@@ -40,6 +41,7 @@ function money(paise: number | null): string {
 function remaining(endAt: string): string {
   const ms = new Date(endAt).getTime() - Date.now();
   if (!Number.isFinite(ms) || ms <= 0) return 'Auction ended';
+  if (ms < 60_000) return 'Under 1m left';
   const minutes = Math.floor(ms / 60_000);
   const days = Math.floor(minutes / 1440);
   if (days > 0) return `${days}d ${Math.floor((minutes % 1440) / 60)}h left`;
@@ -158,32 +160,32 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
     <section className="auction-browser" aria-labelledby="auctions-title">
-      <div className="auction-browser-head">
-        <div><p className="eyebrow">THE LIVE FLOOR</p><h2 id="auctions-title">Find your <em>next thing.</em></h2></div>
-        <p className="auction-count" aria-live="polite">{loading ? 'Finding good things…' : `${total.toLocaleString('en-IN')} ${total === 1 ? 'auction' : 'auctions'}`}</p>
-      </div>
       <form className="auction-search" onSubmit={submitSearch} role="search">
         <label className="sr-only" htmlFor="auction-query">Search auctions</label>
-        <input id="auction-query" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search rare finds, makers, or things you love" maxLength={120} />
+        <input id="auction-query" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search for watches, guitars and more" maxLength={120} />
         <label className="sr-only" htmlFor="auction-city">City</label>
-        <input id="auction-city" value={cityDraft} onChange={(event) => setCityDraft(event.target.value)} placeholder="City" maxLength={80} />
+        <input id="auction-city" value={cityDraft} onChange={(event) => setCityDraft(event.target.value)} placeholder="All cities" maxLength={80} />
         <label className="sr-only" htmlFor="auction-ending">Ending time</label>
         <select id="auction-ending" value={filters.ending} onChange={(event) => update({ ending: event.target.value, page: 1 })}><option value="">Any end time</option><option value="1h">Ending in 1 hour</option><option value="24h">Ending in 24 hours</option><option value="7d">Ending this week</option></select>
         <button className="button button-dark" type="submit">Search <span aria-hidden="true">↗</span></button>
       </form>
       <div className="auction-filter-row" aria-label="Filter by category">
-        <button className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}>Everything</button>
-        {categories.map((category) => <button key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}>{category.replaceAll('_', ' ')}</button>)}
+        <button className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}><CategoryArt name="all" />Everything</button>
+        {categories.map((category) => <button key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}><CategoryArt name={category} />{category.replaceAll('_', ' ')}</button>)}
+      </div>      <div className="auction-browser-head">
+        <div><p className="eyebrow">ENDING SOONEST</p><h2 id="auctions-title">Live auctions</h2></div>
+        <p className="auction-count" aria-live="polite">{loading ? 'Finding good things…' : `${total.toLocaleString('en-IN')} ${total === 1 ? 'auction' : 'auctions'}`}</p>
       </div>
+
       {watchError && <p className="form-message form-error" role="alert">{watchError}</p>}
       {error && <div className="auction-message auction-error" role="alert"><p>{error}</p><button onClick={() => update({})}>Try again</button></div>}
       {loading && <div className="auction-grid" aria-label="Loading auctions" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div className="auction-skeleton" key={index}><div/><span/><span/></div>)}</div>}
       {!loading && !error && items.length > 0 && <div className="auction-grid" aria-live="polite">{items.map((auction) => <article className="auction-card" key={auction.id}>
-        <div className="auction-image">
-          <span className="auction-placeholder" aria-hidden="true">C<span>✳</span></span>
+        <button type="button" className="auction-image" onClick={() => openAuction(auction.id)} aria-label={`Open ${auction.title}`}>
+          <CategoryArt name={auction.category} />
           {auction.image_urls[0] && <img src={auction.image_urls[0]} alt={auction.title} loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
           <span className="auction-category">{auction.category.replaceAll('_', ' ')}</span>
-        </div>
+        </button>
         <div className="auction-card-copy"><p className="auction-location">{auction.city || 'India'} <span>·</span> {auction.condition.replaceAll('_', ' ')}</p><h3>{auction.title}</h3><div className="auction-price-row"><div><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING AT'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong></div><span className="auction-bid-count">{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div><div className="auction-card-bottom"><span className="auction-time">◷ {remaining(auction.end_at)}</span><div><button className="save-auction-button" aria-pressed={watchIds.includes(auction.id)} disabled={watchLoading || watchBusy.includes(auction.id)} onClick={() => void toggleWatch(auction.id)}>{watchIds.includes(auction.id) ? '♥ Saved' : '♡ Save'}</button><button onClick={() => openAuction(auction.id)}>View & bid <span aria-hidden="true">↗</span></button></div></div></div>
       </article>)}</div>}
       {!loading && !error && items.length === 0 && <div className="auction-message"><span aria-hidden="true">✳</span><h3>No live auctions found.</h3><p>Try another search or category. New finds land here as sellers list them.</p>{(filters.q || filters.city || filters.category || filters.ending) && <button onClick={() => { setSearchDraft(''); setCityDraft(''); update({ q: '', city: '', category: '', ending: '', page: 1 }); }}>Clear filters</button>}</div>}
