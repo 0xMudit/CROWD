@@ -203,11 +203,16 @@ export interface Page<T> {
   items: T[];
 }
 
-const API_BASE_URL = import.meta.env.VITE_PRIVATE_BETA === "true" ? "" : (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
-let accessToken: string | null = null;
+export const publicPractice = import.meta.env.VITE_PUBLIC_PRACTICE === "true";
+const API_BASE_URL = publicPractice || import.meta.env.VITE_PRIVATE_BETA === "true" ? "" : (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
+let accessToken: string | null = publicPractice ? sessionStorage.getItem("crowd-guest") : null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  if (publicPractice) {
+    if (token) sessionStorage.setItem("crowd-guest", token);
+    else sessionStorage.removeItem("crowd-guest");
+  }
 }
 
 export function hasAccessToken(): boolean {
@@ -250,6 +255,11 @@ async function request<T>(
 }
 
 export const api = {
+  guest: () => request<{ access_token: string }>("/v1/practice/guest", { method: "POST", authenticated: false }),
+  seed: (scenario: string, category: string, count: number) =>
+    request<{ created: number }>("/v1/practice/seed", {
+      method: "POST", body: JSON.stringify({ scenario, category: category || null, count }),
+    }),
   health: () => request<{ status: string; database?: string }>("/health/ready", { authenticated: false }),
   register: (input: RegisterInput) =>
     request<VerificationStart>(
@@ -306,7 +316,7 @@ export const api = {
   myWatchlist: () => request<Page<Auction>>("/v1/me/watchlist"),
   myBids: () => request<Page<UserBid>>("/v1/me/bids"),
   myOrders: () => request<Page<Order>>("/v1/me/orders"),
-  simulatePayment: (id: string) => request<Order>(`/v1/orders/${encodeURIComponent(id)}/simulate-payment`, { method: 'POST' }),
+  simulatePayment: (id: string) => request<Order>(publicPractice ? `/v1/practice/pay/${encodeURIComponent(id)}` : `/v1/orders/${encodeURIComponent(id)}/simulate-payment`, { method: 'POST' }),
   confirmDelivery: (id: string) => request<Order>(`/v1/orders/${encodeURIComponent(id)}/confirm-delivery`, { method: 'POST' }),
   checkoutSummary: (id: string) => request<CheckoutSummary>(`/v1/orders/${encodeURIComponent(id)}/checkout-summary`),
   saveShipping: (id: string, shipping: { full_name: string; phone_e164: string; address: string; city: string; pincode: string }) =>

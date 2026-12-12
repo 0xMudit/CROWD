@@ -1,0 +1,55 @@
+name: crowd-practice
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: crowd
+      POSTGRES_DB: practice
+      POSTGRES_PASSWORD: ${PRACTICE_DB_PASSWORD:?use practice.ps1}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crowd", "-d", "practice"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    build:
+      context: .
+      args:
+        INSTALL_TARGET: ".[practice]"
+    environment:
+      APP_ENV: practice
+      JWT_ACCESS_TTL_MINUTES: "180"
+      ALLOW_DEV_VERIFICATION_CODES: "false"
+      DATABASE_URL: postgresql+psycopg://crowd:${PRACTICE_DB_PASSWORD}@db:5432/practice
+      JWT_SECRET: ${PRACTICE_JWT:?use practice.ps1}
+      PAYMENT_WEBHOOK_SECRET: ${PRACTICE_WEBHOOK:?use practice.ps1}
+      VERIFICATION_CODE_SECRET: ${PRACTICE_CODE:?use practice.ps1}
+      SIMULATE_CHECKOUT: "true"
+      SETTLEMENT_WORKER_ENABLED: "true"
+      OUTBOX_PUBLISHER_ENABLED: "false"
+      CORS_ORIGINS: ""
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./beta_seed.py:/app/beta_seed.py:ro
+    command: ["sh", "-ec", "alembic upgrade head; python beta_seed.py; (while sleep 60; do python beta_seed.py; done) & exec uvicorn crowd.practice:app --host 0.0.0.0 --port 8000 --no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  web:
+    image: nginx:alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8089:80"
+    volumes:
+      - ./web/dist-practice:/usr/share/nginx/html:ro
+      - ./practice.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  data:
