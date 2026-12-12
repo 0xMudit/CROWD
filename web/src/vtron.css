@@ -331,3 +331,11 @@ html.dark {
  .dark .auction-card-copy {padding:10px}
  .dark .auction-card-bottom>div {display:flex;flex-wrap:wrap;gap:6px}
 }
+
+.account-picks {min-width:0;margin:14px 0 25px;padding:16px;border:1px solid #2b3957;background:#101827;border-radius:18px;color:#e6edff}
+.account-picks>div:first-child {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.account-picks p,.account-picks small {display:block;color:#b7c6e3;font-size:13px;line-height:1.5;margin:6px 0 0}
+.pick-strip {display:flex;gap:12px;overflow:auto;padding:8px 2px;scroll-snap-type:x proximity}
+.pick-strip button[data-slot] {text-align:left;justify-content:flex-start;width:min(282px,95%);height:auto;padding:10px;background:#1b2943;scroll-snap-align:start;overflow-wrap:anywhere}
+.pick-strip img {object-fit:cover;width:64px;height:68px;border-radius:10px}
+.pick-strip button span {min-width:0}

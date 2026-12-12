@@ -1,3 +1,5 @@
+import { Discovery } from './Discovery';
+import { publicPractice } from '../lib/api';
 import { discovery } from '../../../mobile/shared/discovery';
 import { NativeSelect } from './ui/native-select';
 import { Label } from './ui/label';
@@ -210,6 +212,7 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
           <Button variant="ghost" size="sm" aria-pressed={personal} onClick={() => discovery.reset(!personal)}>{personal ? 'Turn off & clear' : 'Personalize picks'}</Button>
         </div>}
       </section>}
+      {isAuthenticated && !publicPractice && !selectedAuctionId && <Discovery open={openAuction} refresh={watchIds.join(',')} />}
       <div className="auction-browser-head">
         <div><p className="eyebrow">ENDING SOONEST</p><h2 id="auctions-title">Live auctions</h2></div>
         <p className="auction-count" aria-live="polite">{loading ? 'Finding good things…' : `${total.toLocaleString('en-IN')} ${total === 1 ? 'auction' : 'auctions'}`}</p>
@@ -228,7 +231,7 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
       </Card>)}</div>}
       {!loading && !error && items.length === 0 && <div className="auction-message"><span aria-hidden="true">✳</span><h3>No live auctions found.</h3><p>Try another search or category. New finds land here as sellers list them.</p>{(filters.q || filters.city || filters.category || filters.ending) && <Button variant="ghost" onClick={() => { setSearchDraft(''); setCityDraft(''); update({ q: '', city: '', category: '', ending: '', page: 1 }); }}>Clear filters</Button>}</div>}
       {!loading && !error && pages > 1 && <nav className="auction-pagination" aria-label="Auction pages"><Button variant="ghost" disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 })}>← Previous</Button><span>Page {filters.page} of {pages}</span><Button variant="ghost" disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 })}>Next →</Button></nav>}
-      {selectedAuctionId && <AuctionDetail id={selectedAuctionId} isAuthenticated={isAuthenticated} isWatching={watchIds.includes(selectedAuctionId)} watchBusy={watchLoading || watchBusy.includes(selectedAuctionId)} onToggleWatch={() => void toggleWatch(selectedAuctionId)} onSignIn={onSignIn} onClose={closeAuction} />}
+      {selectedAuctionId && <AuctionDetail key={selectedAuctionId} open={openAuction} id={selectedAuctionId} isAuthenticated={isAuthenticated} isWatching={watchIds.includes(selectedAuctionId)} watchBusy={watchLoading || watchBusy.includes(selectedAuctionId)} onToggleWatch={() => void toggleWatch(selectedAuctionId)} onSignIn={onSignIn} onClose={closeAuction} />}
     </section>
   );
 }

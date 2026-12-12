@@ -11,6 +11,9 @@ depends_on = None
 
 
 def upgrade():
+    # 0001 bootstraps the current metadata on an empty database.
+    if sa.inspect(op.get_bind()).has_table("user_events"):
+        return
     op.create_table(
         "user_events",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),

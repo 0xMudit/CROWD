@@ -10,6 +10,8 @@ depends_on = None
 
 
 def upgrade():
+    if sa.inspect(op.get_bind()).has_table("discovery_consent"):
+        return
     op.create_table(
         "discovery_consent",
         sa.Column(
@@ -19,8 +21,8 @@ def upgrade():
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
     )
-    op.create_index("ix_user_events_user_id", "user_events", ["user_id"])
-    op.create_index("ix_user_events_created_at", "user_events", ["created_at"])
+    op.create_index("ix_user_events_user_id", "user_events", ["user_id"], if_not_exists=True)
+    op.create_index("ix_user_events_created_at", "user_events", ["created_at"], if_not_exists=True)
 
 
 def downgrade():

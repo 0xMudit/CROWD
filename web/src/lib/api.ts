@@ -257,7 +257,13 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export type Suggestion = { id:string; title:string; image_urls:string[]; price_paise:number; reason:string; end_at:string };
 export const api = {
+  accountPicks: () => request<{enabled:boolean; items:Suggestion[]}>('/v1/discovery/picks'),
+  setDiscovery: (enabled:boolean) => request<{enabled:boolean}>('/v1/discovery/preferences',{method:'PUT',body:JSON.stringify({enabled})}),
+  viewed: (id:string) => request<void>('/v1/discovery/views/'+encodeURIComponent(id),{method:'POST'}),
+  similar: (id:string) => request<{items:Suggestion[]}>('/v1/discovery/similar/'+encodeURIComponent(id),{authenticated:false}),
+  forecast: (category:string,condition:string,starting_price_paise:number) => request<{source:string; sample_count:number; final_paise:number}>('/v1/discovery/forecast',{method:'POST',body:JSON.stringify({category,condition,starting_price_paise})}),
   uploadPhoto: async (file: File) => {
     const form = await request<{local?:boolean; key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
       method: 'POST', body: JSON.stringify({filename:file.name,mime:file.type,size:file.size}),
