@@ -47,7 +47,7 @@ def _event_data(auction_id: uuid.UUID, event: OutboxEvent) -> tuple[str, dict]:
     payload = event.payload if isinstance(event.payload, dict) else {}
     with SessionLocal() as db:
         auction = db.get(Auction, auction_id)
-        if auction is None:
+        if auction is None or auction.visibility != "visible":
             return "auction_ended", {"auction_id": str(auction_id), "status": "ended"}
         data = _auction_state(auction)
     if event.topic == "auction.bid_placed":
@@ -85,7 +85,7 @@ def _snapshot_and_cursor(auction_id: uuid.UUID) -> tuple[dict | None, tuple | No
         )
         cursor = (latest.created_at, latest.id) if latest else None
         auction = db.get(Auction, auction_id)
-        if auction is None:
+        if auction is None or auction.visibility != "visible":
             return None, None
         return _auction_state(auction), cursor
 

@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     verification_code_secret: str = "local-only-verification-code-secret-change-before-deployment"
     verification_provider: str = "development"
     allow_dev_verification_codes: bool = True
+    enable_limit: bool = False
+    auth_per_minute: int = Field(default=24,ge=1)
+    hooks_per_minute: int = Field(default=600,ge=1)
+    media_per_minute: int = Field(default=80,ge=1)
+    bids_per_minute: int = Field(default=60,ge=1)
+    writes_per_minute: int = Field(default=90,ge=1)
+    churn_threshold: int = Field(default=12,ge=2)
+    failure_threshold: int = Field(default=3,ge=2)
     media_bucket: str = ""
     media_cdn: str = ""
     aws_region: str = "ap-south-1"
