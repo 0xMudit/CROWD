@@ -1,4 +1,5 @@
 import hashlib
+import time
 import uuid
 from datetime import timedelta
 
@@ -19,6 +20,7 @@ from crowd.models import (
     User,
     now_utc,
 )
+from crowd.operations import bid_wait, flag, signals
 
 
 def bid_increment_paise(price_paise: int) -> int:
@@ -49,6 +51,7 @@ def queue_ending_soon_events(db: Session, limit: int = 100) -> int:
     auctions = db.scalars(
         select(Auction)
         .where(
+            Auction.visibility == "visible",
             Auction.status == AuctionStatus.ACTIVE,
             Auction.end_at > now,
             Auction.end_at <= now + timedelta(minutes=10),
@@ -87,9 +90,11 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
     )
     try:
         # Serialize the idempotency key and auction across API replicas.
+        started=time.monotonic()
         db.execute(select(func.pg_advisory_xact_lock(lock_key)))
         # A row lock serializes bids for one auction across API replicas.
         auction = db.scalar(select(Auction).where(Auction.id == auction_id).with_for_update())
+        bid_wait.observe(time.monotonic()-started)
         if auction is None:
             raise HTTPException(404, "Auction not found")
         previous = db.scalar(
@@ -105,11 +110,13 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
             db.commit()
             return {**previous.response_body, "replayed": True}
         now = now_utc()
-        if auction.status != AuctionStatus.ACTIVE:
+        if auction.visibility != "visible" or auction.status != AuctionStatus.ACTIVE:
             raise HTTPException(409, "Auction is not accepting bids")
         if now < auction.start_at or now >= auction.end_at:
             raise HTTPException(409, "Auction is outside its bidding window")
         if auction.seller_id == user.id:
+            flag(db,user.id,auction.id,"seller_conflict")
+            db.commit()
             raise HTTPException(403, "Sellers cannot bid on their own auction")
         minimum = next_bid_paise(auction)
         if minimum is None:
@@ -124,6 +131,7 @@ def place_bid(db: Session, user: User, auction_id: uuid.UUID, amount: int, key: 
             raise HTTPException(422, "Bid exceeds the supported maximum")
 
         bid = Bid(id=uuid.uuid4(), auction_id=auction.id, bidder_id=user.id, amount_paise=amount)
+        signals(db,user,auction)
         db.add(bid)
         previous_end_at = auction.end_at
         auction.current_bid_paise = amount
@@ -175,7 +183,7 @@ def close_due_auctions(db: Session, limit: int = 100) -> int:
     now = now_utc()
     auctions = db.scalars(
         select(Auction)
-        .where(Auction.status == AuctionStatus.ACTIVE, Auction.end_at <= now)
+        .where(Auction.status == AuctionStatus.ACTIVE, Auction.visibility != "hidden", Auction.end_at <= now)
         .order_by(Auction.end_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
@@ -187,7 +195,7 @@ def close_due_auctions(db: Session, limit: int = 100) -> int:
             auction.reserve_price_paise is None
             or (auction.current_bid_paise or 0) >= auction.reserve_price_paise
         )
-        if auction.leading_bidder_id and reserve_met:
+        if auction.visibility == "visible" and auction.leading_bidder_id and reserve_met:
             order = Order(
                 id=uuid.uuid4(),
                 auction_id=auction.id,

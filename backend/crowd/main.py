@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from crowd.adjudication import router as listing_router
 from crowd.auction_stream import create_auction_stream
 from crowd.config import settings
 from crowd.database import get_db
@@ -62,6 +63,8 @@ from crowd.models import (
     WorkerHeartbeat,
     now_utc,
 )
+from crowd.operations import observe
+from crowd.operations import router as operations_router
 from crowd.payment_reconciliation import process_cashfree_event
 from crowd.payments import (
     CashfreeProvider,
@@ -69,6 +72,7 @@ from crowd.payments import (
     PaymentProviderOrderNotActive,
     cashfree_webhook_signature,
 )
+from crowd.privacy import router as privacy_router
 from crowd.schemas import (
     AuctionCreate,
     AuctionPatch,
@@ -145,6 +149,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(media_router)
+app.include_router(listing_router)
+app.include_router(privacy_router)
+app.include_router(operations_router)
+app.middleware("http")(observe)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -1108,7 +1116,7 @@ def list_auctions(
 ):
     now = now_utc()
     statement = select(Auction).where(
-        Auction.status == AuctionStatus.ACTIVE, Auction.start_at <= now, Auction.end_at > now
+        Auction.visibility == "visible", Auction.status == AuctionStatus.ACTIVE, Auction.start_at <= now, Auction.end_at > now
     )
     if q:
         statement = statement.where(Auction.title.ilike(f"%{q.strip()}%"))
@@ -1144,7 +1152,7 @@ async def auction_event_stream(
     db: Session = Depends(get_db),
 ):
     auction = db.get(Auction, auction_id)
-    if not auction or auction.status in {AuctionStatus.DRAFT, AuctionStatus.CANCELLED}:
+    if not auction or auction.visibility != "visible" or auction.status in {AuctionStatus.DRAFT, AuctionStatus.CANCELLED}:
         raise HTTPException(404, "Auction not found")
     return create_auction_stream(request, auction_id, last_event_id)
 
@@ -1152,7 +1160,7 @@ async def auction_event_stream(
 @app.get("/v1/auctions/{auction_id}", tags=["auctions"])
 def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
     auction = db.get(Auction, auction_id)
-    if not auction or auction.status == AuctionStatus.DRAFT:
+    if not auction or auction.visibility != "visible" or auction.status == AuctionStatus.DRAFT:
         raise HTTPException(404, "Auction not found")
     result = auction_json(auction)
     seller = db.get(User, auction.seller_id)
@@ -1165,7 +1173,7 @@ def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
 
 @app.get("/v1/auctions/{auction_id}/bids", tags=["bidding"])
 def bid_history(auction_id: uuid.UUID, db: Session = Depends(get_db)):
-    if not db.get(Auction, auction_id):
+    if not db.scalar(select(Auction.id).where(Auction.id == auction_id, Auction.visibility == "visible", Auction.status != AuctionStatus.DRAFT)):
         raise HTTPException(404, "Auction not found")
     rows = db.execute(
         select(Bid.amount_paise, Bid.created_at)
@@ -1200,7 +1208,7 @@ def submit_bid(
 def add_watch(
     auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
-    if not db.get(Auction, auction_id):
+    if not db.scalar(select(Auction.id).where(Auction.id == auction_id, Auction.visibility == "visible", Auction.status != AuctionStatus.DRAFT)):
         raise HTTPException(404, "Auction not found")
     watch = db.get(Watchlist, (user.id, auction_id))
     if not watch:
@@ -1228,7 +1236,7 @@ def my_watchlist(db: Session = Depends(get_db), user: User = Depends(current_use
     rows = db.scalars(
         select(Auction)
         .join(Watchlist, Watchlist.auction_id == Auction.id)
-        .where(Watchlist.user_id == user.id)
+        .where(Watchlist.user_id == user.id, Auction.visibility == "visible")
         .order_by(Auction.end_at)
     ).all()
     return {"items": [auction_json(a) for a in rows]}
@@ -1248,7 +1256,7 @@ def my_bids(db: Session = Depends(get_db), user: User = Depends(current_user)):
             {
                 "bid_id": str(b.id),
                 "auction_id": str(b.auction_id),
-                "title": auction.title,
+                "title": auction.title if auction.visibility == "visible" else "Listing unavailable",
                 "amount_paise": b.amount_paise,
                 "created_at": b.created_at.isoformat(),
                 "auction_status": auction.status.value,
@@ -1331,7 +1339,7 @@ def public_seller_profile(seller_id: uuid.UUID, db: Session = Depends(get_db)):
         select(SellerReview, Auction.title)
         .join(Order, SellerReview.order_id == Order.id)
         .join(Auction, Order.auction_id == Auction.id)
-        .where(SellerReview.seller_id == seller.id, SellerReview.status == "published")
+        .where(SellerReview.seller_id == seller.id, SellerReview.status == "published", Auction.visibility == "visible")
         .order_by(SellerReview.created_at.desc(), SellerReview.id.desc())
         .limit(20)
     ).all()
