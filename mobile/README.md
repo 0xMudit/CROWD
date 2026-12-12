@@ -1,5 +1,11 @@
 # CROWD for Android and iOS
 
+## Local Android practice build
+
+Start the guest stack on localhost port 8089. Install dependencies with npm ci in mobile. Use the Android SDK, Java 17 and one authorized USB device with debugging enabled or one running emulator. Stop any existing Metro server on port 8081 before switching between practice and seller modes. Run npm run android:practice in mobile. The launcher checks the API, forwards ports 8089 and 8081 with adb, then builds and opens the debug client. Keep Metro running. Open Account and choose Join practice auction. Guest bids and checkout are simulated. Disconnect USB after the session.
+
+## Other environments
+
 Use Node 24 and run `npm ci` inside mobile. The Expo Router entry point is src/app. Copy no server secrets into EXPO_PUBLIC variables.
 
 | Environment | EXPO_PUBLIC_API_URL | EXPO_PUBLIC_PRACTICE |

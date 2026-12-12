@@ -1,9 +1,17 @@
 import { discovery } from "../../shared/discovery";
-import { useLocalSearchParams, useFocusEffect } from "expo-router";
+import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Text, AppState } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { api, ApiError, message, money, session, type Lot } from "../client";
+import {
+    api,
+    ApiError,
+    message,
+    money,
+    practice,
+    session,
+    type Lot,
+} from "../client";
 import {
     ConfirmDialog,
     PhotoGallery,
@@ -25,6 +33,7 @@ export default function Detail() {
 }
 type Retry = { key: string; amount: number };
 function LotDetail({ id }: { id: string }) {
+    const [signedIn, setSignedIn] = useState(false);
     const [lot, setLot] = useState<Lot>();
     const [history, setHistory] = useState<number[]>([]);
     const [saved, setSaved] = useState(false);
@@ -35,6 +44,7 @@ function LotDetail({ id }: { id: string }) {
     const [retry, setRetry] = useState<Retry>();
     const [now, setNow] = useState(() => Date.now());
     const [revision, setRevision] = useState(0);
+    const currentSession = useRef<string | null>(null);
     const lock = useRef(false);
     const path = "auctions/" + id;
     useFocusEffect(
@@ -66,6 +76,14 @@ function LotDetail({ id }: { id: string }) {
             void refresh();
             void session()
                 .then(async (token) => {
+                    if (!live) return;
+                    if (currentSession.current !== token) {
+                        setRetry(undefined);
+                        setSaved(false);
+                        setStatus("");
+                        currentSession.current = token;
+                    }
+                    setSignedIn(!!token);
                     if (token) {
                         const saved = await api<{ items: Lot[] }>(
                             "me/watchlist",
@@ -82,6 +100,8 @@ function LotDetail({ id }: { id: string }) {
             });
             return () => {
                 live = false;
+                setSignedIn(false);
+                setPending(undefined);
                 clearInterval(tick);
                 clearInterval(poll);
                 foreground.remove();
@@ -137,6 +157,11 @@ function LotDetail({ id }: { id: string }) {
     const minimum = lot?.next_minimum_paise;
     return (
         <Screen>
+            <Action
+                variant="outline"
+                title="Back to auctions"
+                onPress={() => router.navigate("/")}
+            />
             {offline && <Notice value="Unable to refresh. Reconnecting…" />}
             {lot && (
                 <>
@@ -184,37 +209,52 @@ function LotDetail({ id }: { id: string }) {
                         />
                     )}
                     <Notice value={status} />
-                    {retry ? (
+                    {!signedIn ? (
                         <Action
-                            title={"Retry " + money(retry.amount)}
-                            disabled={busy}
-                            onPress={() => void send(retry)}
+                            title={
+                                practice
+                                    ? "Join practice to bid"
+                                    : "Sign in to bid"
+                            }
+                            onPress={() => router.navigate("/account")}
                         />
                     ) : (
-                        minimum != null && (
+                        <>
+                            {retry ? (
+                                <Action
+                                    title={"Retry " + money(retry.amount)}
+                                    disabled={busy}
+                                    onPress={() => void send(retry)}
+                                />
+                            ) : (
+                                minimum != null && (
+                                    <Action
+                                        disabled={
+                                            offline ||
+                                            busy ||
+                                            remaining <= 0 ||
+                                            lot.status !== "active" ||
+                                            Date.parse(lot.start_at) > now
+                                        }
+                                        title={"Bid " + money(minimum)}
+                                        onPress={() =>
+                                            setPending({
+                                                amount: minimum,
+                                                key: randomUUID(),
+                                            })
+                                        }
+                                    />
+                                )
+                            )}
                             <Action
-                                disabled={
-                                    offline ||
-                                    busy ||
-                                    remaining <= 0 ||
-                                    lot.status !== "active" ||
-                                    Date.parse(lot.start_at) > now
+                                title={
+                                    saved ? "Remove from saved" : "Save auction"
                                 }
-                                title={"Bid " + money(minimum)}
-                                onPress={() =>
-                                    setPending({
-                                        amount: minimum,
-                                        key: randomUUID(),
-                                    })
-                                }
+                                disabled={busy}
+                                onPress={() => void toggle()}
                             />
-                        )
+                        </>
                     )}
-                    <Action
-                        title={saved ? "Remove from saved" : "Save auction"}
-                        disabled={busy}
-                        onPress={() => void toggle()}
-                    />
                     <Text style={styles.title}>Recent bids</Text>
                     {history.map((value, i) => (
                         <Text key={i} style={styles.text}>
