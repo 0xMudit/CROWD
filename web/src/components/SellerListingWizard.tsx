@@ -1,3 +1,4 @@
+import { PricePreview } from './Discovery';
 import { Dialog } from './ui/dialog';
 import { NativeSelect } from './ui/native-select';
 import { Textarea } from './ui/textarea';
@@ -237,6 +238,7 @@ export default function SellerListingWizard({ uploadsEnabled, ownerId, categorie
           </section> : <Label className="seller-wide" htmlFor="listing-images">Image links<Textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</Label>}
           <Label htmlFor="listing-city">City<Input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" {...fieldProps('city')} />{field('city')}</Label>
           <Label htmlFor="listing-pincode">PIN code<Input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</Label>
+          {verified && <PricePreview key={[fields.category,fields.condition,fields.startingPrice].join("/")} category={fields.category} condition={fields.condition} start={rupeesToPaise(fields.startingPrice)??0}/>}
           <Label htmlFor="listing-start-price">Starting price (₹)<Input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</Label>
           <Label htmlFor="listing-reserve-price">Reserve (optional, ₹)<Input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" {...fieldProps('reservePrice')} />{field('reservePrice')}</Label>
           <Label htmlFor="listing-shipping-price">Flat shipping (₹)<Input id="listing-shipping-price" name="shippingPrice" inputMode="decimal" value={fields.shippingPrice} onChange={change} placeholder="0.00" {...fieldProps('shippingPrice')} /><small>Paid by the winning buyer. Pilot limit ₹1,00,000.</small>{field('shippingPrice')}</Label>

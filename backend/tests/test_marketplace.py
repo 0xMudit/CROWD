@@ -1376,3 +1376,59 @@ def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, m
             db.scalar(select(PaymentIntent).where(PaymentIntent.order_id == order_id)).status
             == "paid"
         )
+
+
+def test_discovery_opt_in_ranking_and_forget(client):
+    seller, auth = register(client, "discovery-seller@example.com")
+    _, buyer = register(client, "discovery-buyer@example.com")
+    assert client.post(
+        "/v1/seller/verification/demo", headers=auth, json={"pan": "ABCDE1234F"}
+    ).is_success
+    now = now_utc()
+    with SessionLocal.begin() as db:
+        ids = []
+        for i, category in enumerate(["art", "music", "music", "music"]):
+            lot = Auction(
+                seller_id=uuid.UUID(seller["id"]),
+                title=f"Collectible {category} number {i}",
+                description="Listing for discovery integration testing.",
+                category=category,
+                condition="good",
+                image_urls=[],
+                city="Pune",
+                pincode="411001",
+                starting_price_paise=100000,
+                status=AuctionStatus.ACTIVE,
+                start_at=now - timedelta(hours=1),
+                end_at=now + timedelta(hours=i + 1),
+                visibility="visible" if i < 3 else "hidden",
+            )
+            db.add(lot)
+            db.flush()
+            ids.append(str(lot.id))
+    base = "/v1/discovery/"
+
+    def picks():
+        return client.get(base + "picks", headers=buyer).json()
+
+    view = base + "views/" + ids[1]
+    assert client.post(view, headers=buyer).status_code == 204
+    assert picks() == {"enabled": False, "items": []}
+    assert client.put(base + "preferences", headers=buyer, json={"enabled": True}).is_success
+    assert picks()["items"][0]["id"] == ids[0]
+    for _ in range(2):
+        assert client.post(view, headers=buyer).status_code == 204
+    assert [x["id"] for x in picks()["items"]] == [ids[2], ids[0]]
+    assert client.get(base + "picks", headers=auth).json()["enabled"] is False
+    assert client.get(base + "similar/" + ids[1]).json()["items"][0]["id"] == ids[2]
+    assert client.get(base + "similar/" + ids[3]).status_code == 404
+    payload = {"category": "music", "condition": "good", "starting_price_paise": 100000}
+    assert client.post(base + "forecast", headers=buyer, json=payload).status_code == 403
+    estimate = client.post(base + "forecast", headers=auth, json=payload).json()
+    assert estimate["source"] == "Synthetic demo sales" and estimate["final_paise"] >= 100000
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM user_events")) == 1
+    assert client.put(base + "preferences", headers=buyer, json={"enabled": False}).is_success
+    assert not picks()["enabled"]
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM user_events")) == 0

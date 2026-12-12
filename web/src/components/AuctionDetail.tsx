@@ -1,3 +1,5 @@
+import { Discovery } from './Discovery';
+import { publicPractice } from '../lib/api';
 import { discovery } from '../../../mobile/shared/discovery';
 import { Dialog } from './ui/dialog';
 import { NativeSelect } from './ui/native-select';
@@ -26,7 +28,10 @@ function amountToPaise(value: string): number | null {
   return Number.isSafeInteger(paise) && paise > 0 && paise <= 2_000_000_000 ? paise : null;
 }
 
-export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBusy, onToggleWatch, onSignIn, onClose }: { id: string; isAuthenticated: boolean; isWatching: boolean; watchBusy: boolean; onToggleWatch: () => void; onSignIn: () => void; onClose: () => void }) {
+export default function AuctionDetail({ open, id, isAuthenticated, isWatching, watchBusy, onToggleWatch, onSignIn, onClose }: { open?:(id:string)=>void; id: string; isAuthenticated: boolean; isWatching: boolean; watchBusy: boolean; onToggleWatch: () => void; onSignIn: () => void; onClose: () => void }) {
+  useEffect(()=>{
+    if(isAuthenticated && !publicPractice) void api.viewed(id).catch(()=>{});
+  },[id,isAuthenticated]);
   const [auction, setAuction] = useState<Auction | null>(null);
   const [bids, setBids] = useState<BidHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -125,6 +130,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
             <Button type="button" key={image} variant="ghost" aria-label={`View photo ${index+1}`} aria-pressed={selectedPhoto===index}
               onClick={()=>selectPhoto(index)}><img src={image} alt="" loading="lazy"/></Button>)}</div>}
           <p className="auction-detail-description">{auction.description}</p>
+          {open && <Discovery source={id} open={open}/>}
           <section className="bid-history" aria-labelledby="bid-history-title"><h3 id="bid-history-title">Bid history <span>{bids.length}</span></h3>{bids.length ? <ol>{bids.map((bid, index) => <li key={`${bid.created_at}-${index}`}><span><strong>{money(bid.amount_paise)}</strong><small>{bid.bidder}</small></span><time dateTime={bid.created_at}>{time(bid.created_at)}</time></li>)}</ol> : <p>No bids yet. You could be the first.</p>}</section>
         </div>
         <div className="auction-detail-info">

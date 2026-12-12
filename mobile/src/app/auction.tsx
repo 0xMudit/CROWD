@@ -1,3 +1,4 @@
+import { Suggestions } from "../Suggestions";
 import { discovery } from "../../shared/discovery";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -44,6 +45,18 @@ function LotDetail({ id }: { id: string }) {
     const [retry, setRetry] = useState<Retry>();
     const [now, setNow] = useState(() => Date.now());
     const [revision, setRevision] = useState(0);
+    useFocusEffect(
+        useCallback(() => {
+            if (!practice)
+                void session()
+                    .then((token) =>
+                        token
+                            ? api("discovery/views/" + id, "POST")
+                            : undefined,
+                    )
+                    .catch(() => {});
+        }, [id]),
+    );
     const currentSession = useRef<string | null>(null);
     const lock = useRef(false);
     const path = "auctions/" + id;
@@ -256,6 +269,7 @@ function LotDetail({ id }: { id: string }) {
                         </>
                     )}
                     <Text style={styles.title}>Recent bids</Text>
+                    <Suggestions source={id} />
                     {history.map((value, i) => (
                         <Text key={i} style={styles.text}>
                             Member · {money(value)}

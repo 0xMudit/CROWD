@@ -1,3 +1,4 @@
+import { Forecast } from "../Suggestions";
 import { useState } from "react";
 import { Text } from "react-native";
 import * as Picker from "expo-image-picker";
@@ -196,6 +197,11 @@ export default function Sell() {
                             />
                         ),
                     )}
+                    <Forecast
+                        key={fields.category + ":" + fields.rupees}
+                        category={fields.category}
+                        rupees={fields.rupees}
+                    />
                     <Action
                         disabled={busy || photos.length >= 10}
                         title={"Add photos · " + photos.length + "/10"}

@@ -1,0 +1,212 @@
+"""Personal recommendations, public related lots, and seller-only forecasts."""
+
+import math
+import re
+import uuid
+from collections import Counter
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field, StrictBool
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from crowd.config import settings
+from crowd.database import get_db
+from crowd.demo_weights import MODELS
+from crowd.events import record_event
+from crowd.models import (
+    Auction,
+    AuctionStatus,
+    DiscoveryConsent,
+    Order,
+    OrderStatus,
+    User,
+    UserEvent,
+    now_utc,
+)
+from crowd.pricing import CONDITIONS, estimate, fit
+from crowd.security import current_user
+
+
+def private(response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(prefix="/v1/discovery", tags=["discovery"], dependencies=[Depends(private)])
+SIGNALS = {"detail_view": 1, "watch_add": 3, "watch_remove": -2, "bid": 5}
+
+
+class Consent(BaseModel):
+    enabled: StrictBool
+
+
+class Forecast(BaseModel):
+    category: str = Field(max_length=40)
+    condition: str = Field(max_length=24)
+    starting_price_paise: int = Field(gt=0, le=2_000_000_000, strict=True)
+
+
+def live():
+    now = now_utc()
+    return (
+        select(Auction)
+        .where(
+            Auction.status == AuctionStatus.ACTIVE,
+            Auction.visibility == "visible",
+            Auction.start_at <= now,
+            Auction.end_at > now,
+        )
+        .order_by(Auction.end_at, Auction.id)
+    )
+
+
+def vector(a):
+    terms = set(re.findall(r"\w{2,}", a.title.casefold())) - {"in", "for", "and", "with", "the"}
+    result = {
+        "cat:" + a.category: 3.0,
+        "condition:" + a.condition: 0.8,
+        "price:" + str(int(math.log2(a.starting_price_paise))): 1.2,
+    }
+    result.update({"word:" + w: 1.6 for w in terms})
+    norm = math.sqrt(sum(v * v for v in result.values()))
+    return {k: v / norm for k, v in result.items()}
+
+
+def rank(candidates, history):
+    # Rocchio relevance feedback. Learn a preference vector from positive and negative examples.
+    profile = Counter()
+    seen = set()
+    for a, strength in history:
+        seen.add(a.id)
+        profile.update({k: v * strength for k, v in vector(a).items()})
+    scored = []
+    for a in candidates:
+        if a.id in seen:
+            continue
+        score = sum(profile[k] * v for k, v in vector(a).items())
+        scored.append((score, a))
+    scored.sort(key=lambda pair: -pair[0])
+    return [
+        {
+            "id": a.id,
+            "title": a.title,
+            "image_urls": a.image_urls[:1],
+            "category": a.category,
+            "city": a.city,
+            "price_paise": a.current_bid_paise or a.starting_price_paise,
+            "end_at": a.end_at,
+            "reason": "Similar to your activity" if score > 0 else "Ending soon",
+        }
+        for score, a in scored[:6]
+    ]
+
+
+@router.put("/preferences")
+def preferences(body: Consent, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(
+        select(User.id).where(User.id == user.id, User.is_active.is_(True)).with_for_update()
+    ).scalar_one()
+    consent = db.scalar(
+        select(DiscoveryConsent).where(DiscoveryConsent.user_id == user.id).with_for_update()
+    )
+    if not body.enabled or not consent:
+        db.execute(delete(UserEvent).where(UserEvent.user_id == user.id))
+    if body.enabled and not consent:
+        db.add(DiscoveryConsent(user_id=user.id))
+    if not body.enabled and consent:
+        db.delete(consent)
+    db.commit()
+    return {"enabled": body.enabled}
+
+
+@router.post("/views/{auction_id}", status_code=204)
+def view(auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if db.scalar(live().where(Auction.id == auction_id, Auction.seller_id != user.id)):
+        record_event(
+            db, event_type="detail_view", user_id=user.id, auction_id=auction_id, commit=True
+        )
+
+
+@router.get("/picks")
+def picks(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    consent = db.get(DiscoveryConsent, user.id)
+    if not consent:
+        return {"enabled": False, "items": []}
+    now = now_utc()
+    rows = db.execute(
+        select(Auction, UserEvent.event_type, UserEvent.created_at)
+        .join(UserEvent, UserEvent.auction_id == Auction.id)
+        .where(
+            UserEvent.user_id == user.id,
+            UserEvent.created_at >= max(consent.created_at, now - timedelta(days=30)),
+            Auction.visibility == "visible",
+            Auction.seller_id != user.id,
+        )
+        .order_by(UserEvent.created_at.desc())
+        .limit(200)
+    )
+    history = [
+        (a, SIGNALS[k] * 0.5 ** ((now - t).total_seconds() / 604800))
+        for a, k, t in rows
+        if k in SIGNALS
+    ]
+    return {
+        "enabled": True,
+        "items": rank(db.scalars(live().where(Auction.seller_id != user.id).limit(500)), history),
+    }
+
+
+@router.get("/similar/{auction_id}")
+def similar(auction_id: uuid.UUID, db: Session = Depends(get_db)):
+    source = db.scalar(live().where(Auction.id == auction_id))
+    if not source:
+        raise HTTPException(404, "Auction unavailable")
+    matches = rank(
+        db.scalars(
+            live().where(Auction.category == source.category, Auction.id != auction_id).limit(500)
+        ),
+        [(source, 1)],
+    )
+    return {"items": [{**item, "reason": "Same category"} for item in matches]}
+
+
+@router.post("/forecast")
+def forecast(data: Forecast, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not user.is_seller_verified:
+        raise HTTPException(403, "Seller verification required")
+    if data.category not in MODELS or data.condition not in CONDITIONS:
+        raise HTTPException(422, "Choose a supported category and condition")
+    start = data.starting_price_paise
+    if settings.app_env == "development":
+        model = MODELS[data.category]
+        if not 20000 <= start <= 7500000:
+            raise HTTPException(422, "Demo prices cover ₹200 to ₹75,000.")
+        weights = model["weights"]
+        source = "Synthetic demo sales"
+        count = model["train_count"]
+    else:
+        if settings.simulate_checkout:
+            raise HTTPException(409, "Practice orders are excluded.")
+        rows = db.execute(
+            select(Auction.condition, Auction.starting_price_paise, Order.item_price_paise)
+            .join(Order, Order.auction_id == Auction.id)
+            .where(
+                Order.status == OrderStatus.DELIVERED,
+                Auction.category == data.category,
+                Auction.visibility == "visible",
+                Auction.starting_price_paise.between(start // 3, start * 3),
+            )
+            .order_by(Auction.end_at.desc())
+            .limit(300)
+        ).all()
+        if len(rows) < 30:
+            raise HTTPException(409, "Not enough comparable delivered orders.")
+        weights = fit(rows)
+        source = "Delivered orders"
+        count = len(rows)
+    return {
+        "final_paise": estimate(weights, data.condition, start),
+        "source": source,
+        "sample_count": count,
+    }

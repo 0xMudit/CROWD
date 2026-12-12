@@ -24,13 +24,15 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from crowd.adjudication import router as listing_router
 from crowd.auction_stream import create_auction_stream
 from crowd.config import settings
 from crowd.database import get_db
+from crowd.discovery_api import router as discovery_router
+from crowd.events import record_event
 from crowd.media import enabled as media_enabled
 from crowd.media import require_approved
 from crowd.media import router as media_router
@@ -148,6 +150,7 @@ app = FastAPI(
     description="India-first auctions, bidding, and post-auction order lifecycle.",
     lifespan=lifespan,
 )
+app.include_router(discovery_router)
 app.include_router(media_router)
 app.include_router(listing_router)
 app.include_router(privacy_router)
@@ -1201,7 +1204,14 @@ def submit_bid(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    return place_bid(db, user, auction_id, data.amount_paise, idempotency_key or "")
+    result = place_bid(db, user, auction_id, data.amount_paise, idempotency_key or "")
+    if not result.get("replayed"):
+        try:
+            record_event(db, event_type="bid", user_id=user.id, auction_id=auction_id, commit=True)
+        except SQLAlchemyError:
+            db.rollback()
+            logging.getLogger(__name__).warning("Optional bid signal unavailable")
+    return result
 
 
 @app.put("/v1/auctions/{auction_id}/watchlist", tags=["watchlist"])
@@ -1214,6 +1224,8 @@ def add_watch(
     if not watch:
         db.add(Watchlist(user_id=user.id, auction_id=auction_id))
         try:
+            db.flush()
+            record_event(db, event_type="watch_add", user_id=user.id, auction_id=auction_id)
             db.commit()
         except IntegrityError:
             db.rollback()  # Concurrent duplicate add is the same desired state.
@@ -1227,6 +1239,7 @@ def remove_watch(
     watch = db.get(Watchlist, (user.id, auction_id))
     if watch:
         db.delete(watch)
+        record_event(db, event_type="watch_remove", user_id=user.id, auction_id=auction_id)
         db.commit()
     return {"auction_id": str(auction_id), "watching": False}
 

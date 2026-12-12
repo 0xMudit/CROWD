@@ -1,3 +1,4 @@
+import { Suggestions } from "./Suggestions";
 import { discovery } from "../shared/discovery";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -238,6 +239,7 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                     </Pressable>
                 </View>
             )}
+            {!saved && signedIn && !practice && <Suggestions />}
             {!saved && items.length > 0 && (
                 <Text style={styles.title}>Live auctions</Text>
             )}
