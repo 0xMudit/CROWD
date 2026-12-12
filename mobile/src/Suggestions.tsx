@@ -16,7 +16,8 @@ export function Suggestions({ source }: { source?: string }) {
     const [enabled, setEnabled] = useState<boolean>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [revision, reload] = useState(0);
+    const [changeError, setChangeError] = useState("");
+
     useFocusEffect(
         useCallback(() => {
             let live = true;
@@ -31,24 +32,38 @@ export function Suggestions({ source }: { source?: string }) {
                     setError("");
                 }
             };
-            if (!busy)
+            if (!busy) {
                 void load().catch((e) => {
                     if (live && !source) setError(message(e));
                 });
+            }
             return () => {
                 live = false;
                 setItems([]);
                 setEnabled(undefined);
                 setError("");
             };
-        }, [source, revision, busy]),
+        }, [source, busy]),
     );
+    async function retryLoad() {
+        try {
+            const data = await api<{ enabled: boolean; items: Pick[] }>(
+                "discovery/picks",
+            );
+            setEnabled(data.enabled);
+            setItems(data.items);
+            setError("");
+        } catch (e) {
+            setError(message(e));
+        }
+    }
     async function toggle() {
+        setChangeError("");
         setBusy(true);
         try {
             await api("discovery/preferences", "PUT", { enabled: !enabled });
         } catch (e) {
-            setError(message(e));
+            setChangeError(message(e));
         } finally {
             setBusy(false);
         }
@@ -66,10 +81,8 @@ export function Suggestions({ source }: { source?: string }) {
                     to 200 signals. Separate from the session spotlight.
                 </Text>
             )}
-            <Notice value={error} />
-            {error && (
-                <Action title="Retry" onPress={() => reload((n) => n + 1)} />
-            )}
+            <Notice value={changeError || error} />
+            {error && <Action title="Retry" onPress={() => void retryLoad()} />}
             {!source && enabled !== undefined && (
                 <Action
                     disabled={busy}
