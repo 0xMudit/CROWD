@@ -1714,7 +1714,10 @@ def get_order(
 def simulation_available() -> bool:
     return (
         settings.simulate_checkout
-        and settings.app_env.lower() == "development"
+        and (
+            settings.app_env.lower() == "development"
+            or (settings.app_env == "practice" and settings.database_url.endswith("@db:5432/practice"))
+        )
         and not settings.cashfree_client_id
         and not settings.cashfree_client_secret
     )

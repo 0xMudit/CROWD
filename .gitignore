@@ -20,3 +20,5 @@ performance/results/
 
 .env.beta
 .beta-studio
+web/dist-practice/
+.env.practice

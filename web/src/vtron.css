@@ -227,3 +227,41 @@ button:not(:disabled) { cursor: pointer }
   .header-actions .sign-in {min-height:36px;font-size:12px}
   .watch-button svg {display:none}
 }
+
+html.dark {
+  color-scheme: dark;
+  --subtle: #b5bbcb;
+  --lime: #152343;
+  --green: #8ddebc;
+}
+.dark :is(.topline,.site-footer,.mobile-tabbar,.main-nav.nav-open) {
+  color:var(--foreground);background:var(--card);border-color:var(--border)
+}
+.dark .topline i,.dark .brand-dot,.dark .main-nav .nav-active,.dark .watch-button svg,
+.dark .auction-card-bottom button:last-child,.dark .auction-price-row strong {color:#86abff}
+.dark .brand-mark {background:white}
+.dark .auction-search :is(input,select),.dark dialog :is(input,textarea,select),
+.dark .seed-panel :is(select,input) {background:var(--muted);color:var(--foreground);border-color:var(--border)}
+.dark .auction-search :is(input,select) {border-color:var(--border)}
+.dark input::placeholder,.dark textarea::placeholder {color:#9fa7bc}
+.dark .auction-image .category-art,.dark .auction-detail-main-image .category-art {
+  color:#a7c3ff;background:linear-gradient(135deg,#1c2943,#0d111a)
+}
+.dark .auction-image:has(img[src$=".webp"]) {background:radial-gradient(#495473,#171d2d)}
+.dark img[src^="/practice/"][src$=".webp"] {object-fit:contain}
+.dark .auction-category[data-slot] {background:#0b1122e8;color:#fff}
+.dark .auction-card-copy h3,.dark .auction-time,.dark .filter-chip {color:var(--foreground)}
+.dark .filter-selected .category-art {color:#abc4ff}
+.dark :is(.form-error,.bid-error,.checkout-incomplete,[role="alert"]) {color:#ffaca7;background:#361c23}
+.dark :is(.form-success,.checkout-ready,.status-active,.status-paid) {color:#99ebcc;background:#112e26}
+.dark .site-shell dialog {background:var(--card)}
+.dark .site-shell dialog::backdrop {background:#000b}
+.dark :is(.button-dark,.button-lime,.button-dark:hover,.button-lime:hover) {color:white;background:var(--primary)}
+.dark .seed-panel {margin:1rem 5.5% 0;color:#bcd1ff}
+.seed-panel summary {cursor:pointer}
+.seed-panel form {display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+.seed-panel :is(input,select) {width:auto;max-width:100%;padding:6px 12px;border:1px solid var(--border);border-radius:12px}
+.dark .market-guide {background:#0e1525}
+.dark .auction-card .auction-image {position:relative}
+.dark .auction-card .auction-image img {z-index:1}
+.dark .auction-card .auction-category {z-index:2}

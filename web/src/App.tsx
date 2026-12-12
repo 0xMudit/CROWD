@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, setAccessToken, type User } from './lib/api';
+import { api, ApiError, publicPractice, hasAccessToken, setAccessToken, type User } from './lib/api';
 import AuctionBrowser from './components/AuctionBrowser';
 import BuyerActivity from './components/BuyerActivity';
 import SellerListingWizard from './components/SellerListingWizard';
@@ -106,6 +106,25 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
     }
   }
 
+  if (publicPractice) {
+    async function join() {
+      setBusy(true); setError('');
+      try {
+        setAccessToken((await api.guest()).access_token);
+        onLogin(await api.me());
+      } catch (reason) {
+        setError(reason instanceof ApiError ? reason.message : 'Please try again.');
+      } finally { setBusy(false); }
+    }
+    return <dialog ref={dialog} className="auth-dialog" aria-labelledby="guest-title" onCancel={onClose}>
+      <button className="dialog-close icon-button" aria-label="Close" onClick={onClose}>×</button>
+      <h2 id="guest-title">Try a practice auction</h2>
+      <p>Bid with a fictional identity for up to three hours in this tab. Closing the tab or signing out ends access. No payments or deliveries.</p>
+      {error && <p role="alert">{error}</p>}
+      <Button className="button button-wide" disabled={busy} onClick={() => void join()}>Continue as guest</Button>
+    </dialog>;
+  }
+
   return (
     <dialog ref={dialog} className="auth-dialog" aria-labelledby="auth-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
       <button className="dialog-close icon-button" aria-label="Close sign in" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
@@ -136,6 +155,33 @@ function AuthDialog({ onClose, onLogin }: { onClose: () => void; onLogin: (user:
   );
 }
 
+function PracticeGenerator({ categories }: { categories: string[] }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const result = await api.seed(String(form.get('scenario')), String(form.get('category')), Number(form.get('count')));
+      setNotice(`${result.created} auctions added. Scheduled lots appear in 15 minutes.`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch (reason) {
+      setNotice(reason instanceof ApiError ? reason.message : 'Generation failed.');
+    } finally { setBusy(false); }
+  }
+  return <details className="seed-panel">
+    <summary>Generate practice listings</summary>
+    <form onSubmit={generate}>
+      <select aria-label="Scenario" name="scenario">{['mixed','live','ending','scheduled','reserve'].map(item => <option key={item}>{item}</option>)}</select>
+      <select aria-label="Listing category" name="category"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
+      <Input aria-label="Listing count" name="count" type="number" required min={1} max={32} defaultValue={8} />
+      <Button disabled={busy}>Generate</Button>
+    </form>
+    <p role="status">{notice}</p>
+  </details>;
+}
+
 function App() {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [categories, setCategories] = useState<string[]>([]);
@@ -152,6 +198,9 @@ function App() {
 
   useEffect(() => {
     let active = true;
+    if (publicPractice && hasAccessToken()) {
+      void api.me().then(profile => { if (active) setUser(profile); }).catch(() => {});
+    }
     api.health().then(() => { if (active) setConnection('online'); }).catch(() => { if (active) setConnection('offline'); });
     api.categories().then((result) => { if (active) setCategories(result.items); }).catch(() => { if (active) setCategories([]); });
     return () => { active = false; };
@@ -187,7 +236,7 @@ function App() {
 
   return (
     <div className="site-shell">
-      <div className="topline"><span>{import.meta.env.VITE_PRIVATE_BETA === 'true' ? 'PRIVATE BETA · FAKE DATA ONLY · NO REAL PAYMENTS OR SHIPPING' : 'GOOD FINDS. FAIR BIDS. A LITTLE BIT OF LUCK.'}</span><span>MADE FOR INDIA <i aria-hidden="true">✳</i></span></div>
+      <div className="topline"><span>{publicPractice ? 'PRACTICE BETA · NO REAL PAYMENTS OR SHIPPING' : import.meta.env.VITE_PRIVATE_BETA === 'true' ? 'PRIVATE BETA · FAKE DATA ONLY · NO REAL PAYMENTS OR SHIPPING' : 'GOOD FINDS. FAIR BIDS. A LITTLE BIT OF LUCK.'}</span><span>MADE FOR INDIA <i aria-hidden="true">✳</i></span></div>
       <header className="site-header">
         <a className="brand" href="#top" aria-label="CROWD home"><span className="brand-mark"><img src="/logo.webp" alt="" /></span><span className="brand-word">CROWD<span className="brand-dot">.</span><small>THE GOOD STUFF GOES AROUND</small></span></a>
         <button className="mobile-menu-button icon-button" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}><Icon name={mobileMenuOpen ? 'close' : 'menu'} /></button>
@@ -198,9 +247,9 @@ function App() {
         </nav>
         <div className="header-actions">
           <button className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><Heart size={18} /><span>Watchlist</span></button>
-          {user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
-          {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>Sign in <Icon name="arrow" size={16} /></Button>}
-          <Button className="button button-lime market-sell" onClick={openSellerWizard}><Plus /> Sell</Button>
+          {!publicPractice && user && <button className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</button>}
+          {user ? <button className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>{publicPractice ? 'Join beta' : 'Sign in'} <Icon name="arrow" size={16} /></Button>}
+          {!publicPractice && <Button className="button button-lime market-sell" onClick={openSellerWizard}><Plus /> Sell</Button>}
         </div>
       </header>
 
@@ -208,16 +257,18 @@ function App() {
         <div id="discover">
           <h1 className="sr-only">CROWD live auctions in India</h1>
           {connection === 'offline' && <p role="alert">Unable to connect. Refresh to reconnect to the marketplace.</p>}
-        <AuctionBrowser categories={categories} isAuthenticated={user !== null} onSignIn={() => setAuthOpen(true)} />
+          {import.meta.env.VITE_PRIVATE_BETA === 'true' && !publicPractice && user?.email === 'studio@example.com' &&
+            <PracticeGenerator categories={categories} />}
+          <AuctionBrowser categories={categories} isAuthenticated={user !== null} onSignIn={() => setAuthOpen(true)} />
         </div>
         <section id="how-it-works" className="market-guide">
-          <div><h2>How auctions work</h2><p>Save an item or bid in rupees. Late bids can extend the timer. If you win, open Orders in your watchlist to check out within 48 hours.</p></div>
-          <Button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></Button>
+          <div><h2>How auctions work</h2><p>Save an item or bid in rupees. Late bids can extend the timer. If you win, open Orders in your watchlist to check out {publicPractice ? 'before your guest session ends.' : 'within 48 hours.'}</p></div>
+          {publicPractice ? <Button className="button" onClick={openActivity}>My activity</Button> : <Button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></Button>}
         </section>
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
-      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</button></nav>
+      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><button onClick={openActivity}><span>♡</span>Saved</button>{publicPractice ? <a href="#how-it-works"><span>?</span>Guide</a> : <><button onClick={openSellerWizard}><span>＋</span>Sell</button><button onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</button></>}</nav>
       {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
       {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} onCheckout={(orderId) => { setActivityOpen(false); setCheckoutOrderId(orderId); }} />}
       {checkoutOrderId && <CheckoutSummary orderId={checkoutOrderId} onClose={() => setCheckoutOrderId(null)} />}
