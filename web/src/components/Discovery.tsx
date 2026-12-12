@@ -104,7 +104,13 @@ export function Discovery({
                             type="button"
                             key={item.id}
                             variant="ghost"
-                            onClick={() => open(item.id)}
+                            onClick={() => {
+                                if (!source)
+                                    void api
+                                        .pickOpened(item.id)
+                                        .catch(() => {});
+                                open(item.id);
+                            }}
                         >
                             {item.image_urls[0] && (
                                 <img alt="" src={item.image_urls[0]} />

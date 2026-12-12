@@ -339,3 +339,12 @@ html.dark {
 .pick-strip button[data-slot] {text-align:left;justify-content:flex-start;width:min(282px,95%);height:auto;padding:10px;background:#1b2943;scroll-snap-align:start;overflow-wrap:anywhere}
 .pick-strip img {object-fit:cover;width:64px;height:68px;border-radius:10px}
 .pick-strip button span {min-width:0}
+
+.smart-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;color:#b7d0ff}
+.smart-actions small,.sales-kpis dt{font-size:12px;color:#b4bfd6}
+.sales-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.sales-kpis div{border:1px solid #324461;border-radius:14px;background:#17253e;padding:12px}
+.sales-kpis dd{margin:6px 0 0;font-size:20px;overflow-wrap:anywhere;font-weight:650;color:#d4e2ff}
+.sales-bar{display:grid;grid-template-columns:95px 1fr auto;align-items:center;gap:8px;font-size:13px;margin-top:12px;text-transform:capitalize}
+.sales-bar meter{width:100%;accent-color:#82aaff}
+.sales-bar meter::-webkit-meter-optimum-value{background:#82aaff}

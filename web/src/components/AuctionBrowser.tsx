@@ -1,3 +1,4 @@
+import { SmartSearch, ReviewDesk } from './Intelligence';
 import { Discovery } from './Discovery';
 import { publicPractice } from '../lib/api';
 import { discovery } from '../../../mobile/shared/discovery';
@@ -186,6 +187,8 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
         <NativeSelect id="auction-ending" value={filters.ending} onChange={(event) => update({ ending: event.target.value, page: 1 })}><option value="">Any end time</option><option value="1h">Ending in 1 hour</option><option value="24h">Ending in 24 hours</option><option value="7d">Ending this week</option></NativeSelect>
         <Button className="button button-dark" type="submit"><Search /> Search</Button>
       </form>
+      <SmartSearch query={searchDraft} open={openAuction} visual={isAuthenticated && !publicPractice}/>
+      {isAuthenticated && !publicPractice && new URLSearchParams(location.search).get("review")==="1" && <ReviewDesk open={openAuction}/>}
       <div className="auction-filter-row" aria-label="Filter by category">
         <Button variant="ghost" className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}><CategoryArt name="all" />Everything</Button>
         {categories.map((category) => <Button variant="ghost" key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}><CategoryArt name={category} />{category.replaceAll('_', ' ')}</Button>)}
