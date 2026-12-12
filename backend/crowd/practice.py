@@ -1,4 +1,5 @@
 """Entrypoint for the isolated practice databases only."""
+
 import re
 import secrets
 import uuid
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from crowd.config import settings
 from crowd.database import SessionLocal, get_db
-from crowd.main import app, simulation_available, simulate_payment
+from crowd.main import app, simulate_payment, simulation_available
 from crowd.models import Auction, AuctionStatus, Bid, Order, OrderStatus, User, now_utc
 from crowd.security import create_access_token, current_user
 from crowd.services import next_bid_paise
@@ -48,9 +49,14 @@ LOTS = [
     ("Wireless earbuds", "electronics", "100.webp", 3400, 980),
 ]
 CITIES = [
-    ("Jaipur", "302001"), ("Mumbai", "400001"), ("Pune", "411001"),
-    ("Delhi", "110001"), ("Chennai", "600001"), ("Bengaluru", "560001"),
-    ("Kolkata", "700001"), ("Hyderabad", "500001"),
+    ("Jaipur", "302001"),
+    ("Mumbai", "400001"),
+    ("Pune", "411001"),
+    ("Delhi", "110001"),
+    ("Chennai", "600001"),
+    ("Bengaluru", "560001"),
+    ("Kolkata", "700001"),
+    ("Hyderabad", "500001"),
 ]
 
 
@@ -76,10 +82,14 @@ def generate(db: Session, seller: User, batch: Batch, *, replenish=False):
         )
         url = "/practice/" + image
         if replenish:
-            existing = db.scalar(select(Auction).where(
-                Auction.seller_id == seller.id, Auction.title == title,
-                Auction.status == AuctionStatus.ACTIVE, Auction.end_at > now,
-            ))
+            existing = db.scalar(
+                select(Auction).where(
+                    Auction.seller_id == seller.id,
+                    Auction.title == title,
+                    Auction.status == AuctionStatus.ACTIVE,
+                    Auction.end_at > now,
+                )
+            )
             if existing:
                 if not existing.image_urls:
                     existing.image_urls = [url]
@@ -96,13 +106,19 @@ def generate(db: Session, seller: User, batch: Batch, *, replenish=False):
             minutes = 3
         price = rupees * 100 if replenish else fake.random_int(5, 15) * rupees * 10
         lot = Auction(
-            seller_id=seller.id, title=title if replenish else f"{title} · {city}",
+            seller_id=seller.id,
+            title=title if replenish else f"{title} · {city}",
             description=f"Practice auction in {city}. No money or goods change hands.",
-            category=category, city=city, pincode=pin, image_urls=[url],
+            category=category,
+            city=city,
+            pincode=pin,
+            image_urls=[url],
             condition=fake.random_element(["new", "like_new", "good", "fair"]),
-            starting_price_paise=price, status=AuctionStatus.ACTIVE,
+            starting_price_paise=price,
+            status=AuctionStatus.ACTIVE,
             reserve_price_paise=price * 2 if scenario == "reserve" else None,
-            start_at=start, end_at=now + timedelta(minutes=minutes),
+            start_at=start,
+            end_at=now + timedelta(minutes=minutes),
         )
         db.add(lot)
         db.flush()
@@ -113,35 +129,46 @@ def generate(db: Session, seller: User, batch: Batch, *, replenish=False):
             bidder = db.scalar(select(User).where(User.email == f"sample{n}@example.invalid"))
             if not bidder:
                 bidder = User(
-                    email=f"sample{n}@example.invalid", display_name=fake.name()[:80],
-                    is_active=False, password_hash="disabled",
+                    email=f"sample{n}@example.invalid",
+                    display_name=fake.name()[:80],
+                    is_active=False,
+                    password_hash="disabled",
                 )
                 db.add(bidder)
                 db.flush()
             lot.current_bid_paise = next_bid_paise(lot)
             lot.leading_bidder_id = bidder.id
-            db.add(Bid(
-                auction_id=lot.id, bidder_id=bidder.id, amount_paise=lot.current_bid_paise,
-                created_at=now - timedelta(minutes=4 - n),
-            ))
+            db.add(
+                Bid(
+                    auction_id=lot.id,
+                    bidder_id=bidder.id,
+                    amount_paise=lot.current_bid_paise,
+                    created_at=now - timedelta(minutes=4 - n),
+                )
+            )
     db.commit()
     return {"created": len(ids), "auction_ids": ids}
 
 
 if not PUBLIC:
+
     @app.post("/v1/practice/seed", status_code=201)
     def seed(batch: Batch, db: Session = Depends(get_db), user: User = Depends(current_user)):
         if user.email != "studio@example.com" or user.phone_e164 or not user.is_seller_verified:
             raise HTTPException(403, "Practice studio only")
         return generate(db, user, batch)
 else:
+
     @app.post("/v1/practice/guest")
     def guest(db: Session = Depends(get_db)):
         key = uuid.uuid4().hex
         now = now_utc()
         user = User(
-            display_name="Guest " + key[:6], email=f"{key}@example.invalid",
-            password_hash=secrets.token_hex(32), email_verified_at=now, phone_verified_at=now,
+            display_name="Guest " + key[:6],
+            email=f"{key}@example.invalid",
+            password_hash=secrets.token_hex(32),
+            email_verified_at=now,
+            phone_verified_at=now,
         )
         db.add(user)
         db.commit()
