@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from crowd.adjudication import router as listing_router
@@ -1208,7 +1208,7 @@ def submit_bid(
     if not result.get("replayed"):
         try:
             record_event(db, event_type="bid", user_id=user.id, auction_id=auction_id, commit=True)
-        except Exception:
+        except SQLAlchemyError:
             db.rollback()
             logging.getLogger(__name__).warning("Optional bid signal unavailable")
     return result
