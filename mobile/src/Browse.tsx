@@ -1,11 +1,44 @@
 import { discovery } from "../shared/discovery";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { Image, Text, View, Pressable } from "react-native";
-import { api, image, message, money, type Lot } from "./client";
+import { Image, Text, View, Pressable, ScrollView } from "react-native";
+import {
+    api,
+    image,
+    message,
+    money,
+    session,
+    practice,
+    type Lot,
+} from "./client";
 import { Card, Badge, Action, Field, Notice, Screen, styles } from "./ui";
 
 export default function Browse({ saved = false }: { saved?: boolean }) {
+    const [categories, setCategories] = useState<string[]>([]);
+    const [category, setCategory] = useState("");
+    const [signedIn, setSignedIn] = useState<boolean>();
+    useFocusEffect(
+        useCallback(() => {
+            let live = true;
+            void session()
+                .then((token) => {
+                    if (live) setSignedIn(!!token);
+                })
+                .catch(() => {
+                    if (live) setSignedIn(false);
+                });
+            if (!saved)
+                void api<{ items: string[] }>("categories")
+                    .then((data) => {
+                        if (live) setCategories(data.items);
+                    })
+                    .catch(() => {});
+            return () => {
+                live = false;
+                setSignedIn(undefined);
+            };
+        }, [saved]),
+    );
     const [query, setQuery] = useState("");
     const [page, setPage] = useState(1);
     const [total, setTotal] = useState(0);
@@ -15,6 +48,10 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
     useFocusEffect(
         useCallback(() => {
             let live = true;
+            if (saved && !signedIn) {
+                setNotice("");
+                return;
+            }
             const timer = setTimeout(() => {
                 setNotice("Loading…");
                 api<{ items: Lot[]; total: number }>(
@@ -23,7 +60,10 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                         : "auctions?page_size=12&page=" +
                               page +
                               "&q=" +
-                              encodeURIComponent(query.trim()),
+                              encodeURIComponent(query.trim()) +
+                              (category
+                                  ? "&category=" + encodeURIComponent(category)
+                                  : ""),
                 )
                     .then((data) => {
                         if (live) {
@@ -48,7 +88,7 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                 clearTimeout(timer);
                 if (saved) setItems([]);
             };
-        }, [query, page, refresh, saved]),
+        }, [category, query, page, refresh, saved, signedIn]),
     );
     useSyncExternalStore(discovery.subscribe, discovery.snapshot);
     const personal = discovery.enabled();
@@ -70,8 +110,71 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                     }}
                 />
             )}
+            {!saved && categories.length > 0 && (
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8 }}
+                >
+                    {["", ...categories].map((value) => (
+                        <Pressable
+                            key={value}
+                            accessibilityRole="button"
+                            accessibilityState={{
+                                selected: value === category,
+                            }}
+                            onPress={() => {
+                                setCategory(value);
+                                setPage(1);
+                            }}
+                            style={{
+                                paddingHorizontal: 16,
+                                minHeight: 44,
+                                justifyContent: "center",
+                                borderRadius: 24,
+                                backgroundColor:
+                                    value === category ? "#c7d9ff" : "#182236",
+                            }}
+                        >
+                            <Text
+                                style={{
+                                    fontWeight: "600",
+                                    color:
+                                        value === category
+                                            ? "#101931"
+                                            : "#d7e1f5",
+                                    textTransform: "capitalize",
+                                }}
+                            >
+                                {value.replaceAll("_", " ") || "All lots"}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </ScrollView>
+            )}
+            {practice && (
+                <Text style={styles.footnote}>
+                    Practice auctions · No real payments or deliveries
+                </Text>
+            )}
+            {signedIn === false && (
+                <Action
+                    variant="outline"
+                    title={
+                        practice
+                            ? "Join as a guest to save and bid"
+                            : "Sign in to save and bid"
+                    }
+                    onPress={() => router.navigate("/account")}
+                />
+            )}
             <Notice value={notice} />
-            <Action title="Refresh" onPress={() => setRefresh((x) => x + 1)} />
+            {(!saved || signedIn) && (
+                <Action
+                    title="Refresh"
+                    onPress={() => setRefresh((x) => x + 1)}
+                />
+            )}
             {!saved && (pick || personal) && (
                 <View style={styles.spotlight}>
                     {pick && (
