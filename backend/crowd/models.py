@@ -662,3 +662,39 @@ class RequestBucket(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     window: Mapped[int] = mapped_column(Integer, index=True)
     hits: Mapped[int] = mapped_column(Integer)
+
+
+class UserEvent(Base):
+    __tablename__ = "user_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('impression','click','search','watch_add','watch_remove','bid','detail_view')",
+            name="ck_user_event_type",
+        ),
+        Index("ix_user_events_user_created", "user_id", "created_at"),
+        Index("ix_user_events_type_created", "event_type", "created_at"),
+        Index("ix_user_events_auction_created", "auction_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    session_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    event_type: Mapped[str] = mapped_column(String(24), index=True)
+    auction_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("auctions.id", ondelete="SET NULL")
+    )
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    query: Mapped[str | None] = mapped_column(String(120))
+    properties: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class DiscoveryConsent(Base):
+    __tablename__ = "discovery_consent"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

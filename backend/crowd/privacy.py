@@ -15,11 +15,13 @@ from crowd.models import (
     AuctionStatus,
     AuditLog,
     Bid,
+    DiscoveryConsent,
     NotificationPreference,
     Order,
     OrderStatus,
     PushDevice,
     User,
+    UserEvent,
     VerificationChallenge,
     Watchlist,
 )
@@ -67,6 +69,8 @@ def export(
                 "is_seller_verified",
             ]
         },
+        "discovery_enabled": db.get(DiscoveryConsent, user.id) is not None,
+        "discovery_events": list(db.scalars(select(UserEvent).where(UserEvent.user_id == user.id))),
         "listings": list(db.scalars(select(Auction).where(Auction.seller_id == user.id))),
         "bids": list(db.scalars(select(Bid).where(Bid.bidder_id == user.id))),
         "saved": list(db.scalars(select(Watchlist.auction_id).where(Watchlist.user_id == user.id))),
@@ -165,7 +169,7 @@ def erase(key: uuid.UUID, actor: User = Depends(moderator), db: Session = Depend
     )
     if active or orders:
         raise HTTPException(409, "Resolve active sales, winning bids or orders before erasure")
-    for model in (PushDevice, VerificationChallenge, Watchlist, NotificationPreference):
+    for model in (DiscoveryConsent, UserEvent, PushDevice, VerificationChallenge, Watchlist, NotificationPreference):
         db.execute(delete(model).where(model.user_id == user.id))
     db.execute(
         update(Order)
