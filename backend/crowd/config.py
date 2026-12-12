@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     verification_code_secret: str = "local-only-verification-code-secret-change-before-deployment"
     verification_provider: str = "development"
     allow_dev_verification_codes: bool = True
+    media_bucket: str = ""
+    media_cdn: str = ""
     aws_region: str = "ap-south-1"
     aws_ses_from_address: str | None = None
     aws_sms_origination_identity: str | None = None
