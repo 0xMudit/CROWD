@@ -1,4 +1,5 @@
 import {
+    Modal,
     Image,
     View,
     Pressable,
@@ -24,6 +25,8 @@ export const styles = StyleSheet.create({
         gap: 12,
         borderRadius: 20,
         backgroundColor: colors.surface,
+        borderColor: "#2f303c",
+        borderWidth: 1,
     },
     title: { fontSize: 23, fontWeight: "700", color: colors.text },
     text: { fontSize: 16, color: colors.muted },
@@ -196,5 +199,72 @@ export function PhotoGallery({
                 </>
             )}
         </View>
+    );
+}
+
+export function Card({ children }: { children: ReactNode }) {
+    return <View style={styles.card}>{children}</View>;
+}
+
+export function Badge({ value }: { value: string }) {
+    return (
+        <Text
+            style={{
+                alignSelf: "flex-start",
+                borderRadius: 14,
+                backgroundColor: "#152343",
+                color: "#b7cbff",
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                fontWeight: "600",
+            }}
+        >
+            {value}
+        </Text>
+    );
+}
+
+export function ConfirmDialog({
+    title,
+    detail,
+    disabled,
+    onConfirm,
+    onDismiss,
+}: {
+    title: string;
+    detail: string;
+    disabled: boolean;
+    onConfirm: () => void;
+    onDismiss: () => void;
+}) {
+    return (
+        <Modal transparent animationType="fade" onRequestClose={onDismiss}>
+            <View
+                accessibilityViewIsModal
+                style={{
+                    flex: 1,
+                    backgroundColor: "#000b",
+                    justifyContent: "center",
+                    padding: 24,
+                }}
+            >
+                <Card>
+                    <Text accessibilityRole="header" style={styles.title}>
+                        {title}
+                    </Text>
+                    <Text style={styles.text}>{detail}</Text>
+                    <Action
+                        title="Confirm bid"
+                        disabled={disabled}
+                        onPress={onConfirm}
+                    />
+                    <Action
+                        variant="outline"
+                        title="Cancel"
+                        onPress={onDismiss}
+                    />
+                </Card>
+            </View>
+        </Modal>
     );
 }

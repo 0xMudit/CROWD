@@ -1,7 +1,16 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import * as Picker from "expo-image-picker";
-import { Action, Notice, Screen, Field, styles, PhotoGallery } from "../ui";
+import {
+    Card,
+    Badge,
+    Action,
+    Notice,
+    Screen,
+    Field,
+    styles,
+    PhotoGallery,
+} from "../ui";
 import { api, ApiError, message, money, practice, type Lot } from "../client";
 
 async function upload(photo: Picker.ImagePickerAsset) {
@@ -131,7 +140,8 @@ export default function Sell() {
         <Screen>
             <Notice value={notice} />
             {draft ? (
-                <View style={styles.card}>
+                <Card>
+                    <Badge value="Draft" />
                     <Text style={styles.title}>
                         {draft.title} · {money(draft.starting_price_paise)}
                     </Text>
@@ -148,7 +158,7 @@ export default function Sell() {
                             setDraft(undefined);
                         }}
                     />
-                </View>
+                </Card>
             ) : (
                 <>
                     <Text style={styles.text}>

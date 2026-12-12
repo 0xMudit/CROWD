@@ -1,7 +1,7 @@
 import { AndroidImportance } from "expo-notifications";
 import { register } from "../device";
 import { useCallback, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, Text } from "react-native";
 import { useFocusEffect, router } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
@@ -15,7 +15,7 @@ import {
     session,
     type Order,
 } from "../client";
-import { Action, Field, Notice, Screen, styles } from "../ui";
+import { Card, Badge, Action, Field, Notice, Screen, styles } from "../ui";
 
 type MyBid = {
     auction_id: string;
@@ -162,10 +162,11 @@ export default function Account() {
                     />
                     <Text style={styles.title}>Orders</Text>
                     {orders.map((order) => (
-                        <View key={order.id} style={styles.card}>
+                        <Card key={order.id}>
+                            <Badge value={order.status.replaceAll("_", " ")} />
                             <Text style={styles.text}>
                                 {order.is_buyer ? "Bought" : "Sold"} ·{" "}
-                                {money(order.total_paise)} · {order.status}
+                                {money(order.total_paise)}
                             </Text>
                             {practice &&
                                 order.is_buyer &&
@@ -189,7 +190,7 @@ export default function Account() {
                                     refresh={() => refresh((n) => n + 1)}
                                 />
                             )}
-                        </View>
+                        </Card>
                     ))}
                     <Text style={styles.title}>My bids</Text>
                     {bids.map((bid, i) => (

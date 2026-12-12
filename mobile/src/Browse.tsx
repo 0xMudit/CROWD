@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, Text } from "react-native";
 import { api, image, message, money, type Lot } from "./client";
-import { Action, Field, Notice, Screen, styles } from "./ui";
+import { Card, Badge, Action, Field, Notice, Screen, styles } from "./ui";
 
 export default function Browse({ saved = false }: { saved?: boolean }) {
     const [query, setQuery] = useState("");
@@ -65,7 +65,8 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
             <Notice value={notice} />
             <Action title="Refresh" onPress={() => setRefresh((x) => x + 1)} />
             {items.map((lot) => (
-                <View key={lot.id} style={styles.card}>
+                <Card key={lot.id}>
+                    <Badge value={lot.city} />
                     <Image
                         source={{ uri: image(lot.image_urls[0]) }}
                         accessibilityLabel={lot.title}
@@ -73,7 +74,6 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                     />
                     <Text style={styles.title}>{lot.title}</Text>
                     <Text style={styles.text}>
-                        {lot.city} ·{" "}
                         {money(
                             lot.current_bid_paise ?? lot.starting_price_paise,
                         )}
@@ -87,7 +87,7 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                             })
                         }
                     />
-                </View>
+                </Card>
             ))}
             {page > 1 && (
                 <Action title="Previous" onPress={() => setPage(page - 1)} />
