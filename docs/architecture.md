@@ -7,13 +7,13 @@ CROWD is an India-first auction marketplace. The initial release is a modular mo
 ```mermaid
 flowchart LR
   Web[Web client] --> API[FastAPI API]
-  Mobile[Mobile client] --> API
+  Mobile[Planned mobile client] -.-> API
   API --> PG[(PostgreSQL)]
   Worker[Settlement worker loop] --> PG
   PSP[Payment provider] -->|signed webhook| API
   API --> Outbox[(Transactional outbox)]
-  Outbox -. next milestone .-> Queue[Durable event queue]
-  Queue -. next milestone .-> Notify[Notifications / email / push]
+  Outbox --> Publisher[Publisher] --> Queue[SQS]
+  Queue --> Notify[Notification worker] --> Channels[SES and SNS]
 ```
 
 Settlement uses a bounded batch of due auctions and expired orders, claimed with PostgreSQL row locks and `SKIP LOCKED`; every transition commits with its outbox event. A tick is safe to retry after process failure. The same worker can run inside the API in development or as `python -m crowd.worker`; production API processes should set `SETTLEMENT_WORKER_ENABLED=false` and deploy one or more standalone worker replicas. `SETTLEMENT_WORKER_BATCH_SIZE` (1–500) bounds each claim and `SETTLEMENT_WORKER_POLL_SECONDS` (1–3600) sets the retry interval. A failed tick retries on the next interval, and the worker stores only a stable error code in its heartbeat. `/health/worker` reports heartbeat age, successful ticks, processed count, and consecutive failures. `docker compose up --build` runs a separate worker service alongside the API.
