@@ -69,6 +69,7 @@ def export(
                 "is_seller_verified",
             ]
         },
+        "discovery_experiment": db.get(DiscoveryConsent, user.id),
         "discovery_enabled": db.get(DiscoveryConsent, user.id) is not None,
         "discovery_events": list(db.scalars(select(UserEvent).where(UserEvent.user_id == user.id))),
         "listings": list(db.scalars(select(Auction).where(Auction.seller_id == user.id))),
@@ -169,7 +170,14 @@ def erase(key: uuid.UUID, actor: User = Depends(moderator), db: Session = Depend
     )
     if active or orders:
         raise HTTPException(409, "Resolve active sales, winning bids or orders before erasure")
-    for model in (DiscoveryConsent, UserEvent, PushDevice, VerificationChallenge, Watchlist, NotificationPreference):
+    for model in (
+        DiscoveryConsent,
+        UserEvent,
+        PushDevice,
+        VerificationChallenge,
+        Watchlist,
+        NotificationPreference,
+    ):
         db.execute(delete(model).where(model.user_id == user.id))
     db.execute(
         update(Order)

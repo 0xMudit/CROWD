@@ -175,7 +175,7 @@ else:
         return {"access_token": create_access_token(user)}
 
     READ = re.compile(
-        r"/v1/(discovery/similar/[a-f0-9-]{36}|categories|me(/(watchlist|bids|orders))?|auctions(/[a-f0-9-]{36}(/bids)?)?"
+        r"/v1/(discovery/search|discovery/similar/[a-f0-9-]{36}|categories|me(/(watchlist|bids|orders))?|auctions(/[a-f0-9-]{36}(/bids)?)?"
         r"|sellers/[a-f0-9-]{36}|orders/[a-f0-9-]{36}/checkout-summary)"
     )
     WRITE = {

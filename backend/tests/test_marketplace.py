@@ -1416,6 +1416,27 @@ def test_discovery_opt_in_ranking_and_forget(client):
     assert picks() == {"enabled": False, "items": []}
     assert client.put(base + "preferences", headers=buyer, json={"enabled": True}).is_success
     assert picks()["items"][0]["id"] == ids[0]
+    assert client.get(base + "seller", headers=buyer).status_code == 403
+    assert client.get(base + "seller", headers=auth).json()["bids"] == 0
+    assert client.get(base + "review", headers=buyer).status_code == 403
+    for _ in range(2):
+        assert client.post(base + "opened/" + ids[0], headers=buyer).status_code == 204
+    with SessionLocal.begin() as db:
+        db.get(User, uuid.UUID(seller["id"])).is_moderator = True
+    report = client.get(base + "review", headers=auth).json()
+    assert report["experiment"][0]["accounts"] == report["experiment"][0]["opened"] == 1
+    assert report["flags"] == []
+    results = client.get(base + "search", params={"q": "music under ₹1,100"}).json()["items"]
+    assert [x["id"] for x in results] == ids[1:3]
+    assert not client.get(base + "search", params={"q": "music under 500"}).json()["items"]
+    assert (
+        client.post(
+            base + "visual",
+            headers=buyer,
+            files={"file": ("fake.jpg", b"not an image", "image/jpeg")},
+        ).status_code
+        == 422
+    )
     for _ in range(2):
         assert client.post(view, headers=buyer).status_code == 204
     assert [x["id"] for x in picks()["items"]] == [ids[2], ids[0]]
@@ -1432,3 +1453,19 @@ def test_discovery_opt_in_ranking_and_forget(client):
     assert not picks()["enabled"]
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM user_events")) == 0
+
+
+def test_concepts_signals_and_visual_distance():
+    from crowd.find import concepts, local_path, signature
+    from crowd.insights import signals
+    from PIL import Image
+
+    assert concepts("ghadi घड़ी watch") == {"watch"}
+    assert concepts("bike") == concepts("bicycle")
+    assert local_path("https://external.invalid/watch.jpg") is None
+    assert local_path("/practice/../secrets.jpg") is None
+    assert signature(Image.new("RGB", (20, 20), "red")) != signature(
+        Image.new("RGB", (20, 20), "blue")
+    )
+    assert signals(3, 2, 2, 60) == []
+    assert len(signals(16, 2, 12, 45)) == 3
