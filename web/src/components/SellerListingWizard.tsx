@@ -1,3 +1,7 @@
+import { Dialog } from './ui/dialog';
+import { NativeSelect } from './ui/native-select';
+import { Textarea } from './ui/textarea';
+import { Label } from './ui/label';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -66,7 +70,7 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
   if (!CONDITIONS.some((item) => item.value === fields.condition)) errors.condition = 'Choose a condition.';
   const imageUrls = fields.imageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
   if (imageUrls.length < 1 || imageUrls.length > 10) errors.imageUrls = 'Add 1–10 HTTPS image links, one per line.';
-  else if (imageUrls.some((value) => { try { return new URL(value).protocol !== 'https:'; } catch { return true; } })) errors.imageUrls = 'Every image link must be a valid HTTPS URL.';
+  else if (imageUrls.some((value) => { if (value.startsWith('/v1/media/photos/')) return false; try { return new URL(value).protocol !== 'https:'; } catch { return true; } })) errors.imageUrls = 'Every image link must be a valid HTTPS URL.';
   if (fields.city.trim().length < 2 || fields.city.trim().length > 80) errors.city = 'Enter a city name.';
   if (!/^[1-9]\d{5}$/.test(fields.pincode)) errors.pincode = 'Enter a valid six-digit Indian PIN code.';
   const starting = rupeesToPaise(fields.startingPrice);
@@ -95,7 +99,6 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
 function formatMoney(paise: number): string { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100); }
 
 export default function SellerListingWizard({ uploadsEnabled, ownerId, categories, isSellerVerified, sellerKycMode, existingDraft, onClose }: { uploadsEnabled?: boolean; ownerId: string; categories: string[]; isSellerVerified: boolean; sellerKycMode: 'hosted' | 'development_demo' | 'unavailable'; existingDraft?: Auction | null; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => existingDraft ? { fields: fieldsFromAuction(existingDraft), draftId: existingDraft.id } : readSaved(ownerId, categories[0] ?? 'collectibles'));
   const [fields, setFields] = useState<Fields>(saved.fields);
@@ -109,9 +112,14 @@ export default function SellerListingWizard({ uploadsEnabled, ownerId, categorie
   const [message, setMessage] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => { try { sessionStorage.setItem(`crowd:seller-draft:${ownerId}`, JSON.stringify({ fields, draftId })); } catch { /* The draft remains in component memory if session storage is unavailable. */ } }, [ownerId, fields, draftId]);
   useEffect(() => { if (Object.keys(errors).length) errorSummary.current?.focus(); }, [errors]);
+
+  function updatePhotos(urls: string[]) {
+    const imageUrls = urls.join('\n');
+    setFields(old => ({ ...old, imageUrls }));
+    setErrors(old => { const next = { ...old }; delete next.imageUrls; return next; });
+  }
 
   function change(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
     const { name, value } = event.target;
@@ -181,41 +189,59 @@ export default function SellerListingWizard({ uploadsEnabled, ownerId, categorie
   const field = (name: keyof Fields) => errors[name] && <small id={`seller-error-${name}`} className="seller-field-error">{errors[name]}</small>;
   const fieldProps = (name: keyof Fields) => errors[name] ? { 'aria-invalid': true as const, 'aria-describedby': `seller-error-${name}` } : {};
   return (
-    <dialog ref={dialog} className="seller-wizard-dialog" aria-labelledby="seller-wizard-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
-      <button className="seller-wizard-close icon-button" aria-label="Close listing wizard" onClick={() => dialog.current?.close()}>×</button>
+    <Dialog className="seller-wizard-dialog" title="Seller listing" onClose={onClose}>
+      <Button variant="ghost" className="seller-wizard-close icon-button" aria-label="Close listing wizard" onClick={onClose}>×</Button>
       <p className="eyebrow">SELL WITH CROWD</p><h2 id="seller-wizard-title">{stage === 'published' ? 'Your find is live.' : stage === 'preview' ? 'Take one last look.' : 'List something good.'}</h2>
-      {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>{sellerKycMode === 'hosted' ? 'Continue to the secure identity provider. CROWD does not store PAN, Aadhaar, or identity documents.' : sellerKycMode === 'development_demo' ? 'Development sandbox only: this verifies no identity. Use synthetic test data only; never upload real identity documents.' : 'Seller verification is not configured yet. Contact the CROWD operator before listing.'}</p>{verificationUrl && <><a href={verificationUrl} target="_blank" rel="noreferrer">Continue secure verification ↗</a><button type="button" disabled={demoBusy} onClick={() => void refreshHostedVerification()}>{demoBusy ? 'Checking…' : 'I completed verification'}</button></>}</div>{sellerKycMode === 'hosted' ? <button type="button" disabled={demoBusy} onClick={() => void startHostedVerification()}>{demoBusy ? 'Starting…' : verificationUrl ? 'Refresh secure link' : 'Start verification'}</button> : sellerKycMode === 'development_demo' ? <button type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run development demo'}</button> : null}</div>}
+      {!verified && stage !== 'published' && <div className="seller-verify-panel"><div><strong>Seller verification needed</strong><p>{sellerKycMode === 'hosted' ? 'Continue to the secure identity provider. CROWD does not store PAN, Aadhaar, or identity documents.' : sellerKycMode === 'development_demo' ? 'Development sandbox only: this verifies no identity. Use synthetic test data only; never upload real identity documents.' : 'Seller verification is not configured yet. Contact the CROWD operator before listing.'}</p>{verificationUrl && <><a href={verificationUrl} target="_blank" rel="noreferrer">Continue secure verification ↗</a><Button variant="ghost" type="button" disabled={demoBusy} onClick={() => void refreshHostedVerification()}>{demoBusy ? 'Checking…' : 'I completed verification'}</Button></>}</div>{sellerKycMode === 'hosted' ? <Button variant="ghost" type="button" disabled={demoBusy} onClick={() => void startHostedVerification()}>{demoBusy ? 'Starting…' : verificationUrl ? 'Refresh secure link' : 'Start verification'}</Button> : sellerKycMode === 'development_demo' ? <Button variant="ghost" type="button" disabled={demoBusy} onClick={() => void verifyDemo()}>{demoBusy ? 'Checking…' : 'Run development demo'}</Button> : null}</div>}
       {Object.keys(errors).length > 0 && stage === 'form' && <div ref={errorSummary} className="seller-validation-summary" role="alert" tabIndex={-1}><strong>Review {Object.keys(errors).length} field{Object.keys(errors).length === 1 ? '' : 's'} before saving.</strong><ul>{(Object.keys(errors) as (keyof Fields)[]).map((name) => <li key={name}><a href={`#${FIELD_IDS[name]}`} onClick={(event) => { event.preventDefault(); document.getElementById(FIELD_IDS[name])?.focus(); }}>{FIELD_LABELS[name]}: {errors[name]}</a></li>)}</ul></div>}
       {message && <p className="form-message form-error" role="alert">{message}</p>}{notice && <p className="form-message form-success" role="status">{notice}</p>}
       {stage === 'form' && <form className="seller-listing-form" onSubmit={saveDraft} noValidate>
         <div className="seller-form-grid">
-          <label className="seller-wide" htmlFor="listing-title">Listing title<Input id="listing-title" name="title" value={fields.title} onChange={change} maxLength={140} placeholder="A little detail makes it memorable" {...fieldProps('title')} />{field('title')}</label>
-          <label className="seller-wide" htmlFor="listing-description">Description<textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." {...fieldProps('description')} />{field('description')}</label>
-          <label htmlFor="listing-category">Category<select id="listing-category" name="category" value={fields.category} onChange={change} {...fieldProps('category')}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</select>{field('category')}</label>
-          <label htmlFor="listing-condition">Condition<select id="listing-condition" name="condition" value={fields.condition} onChange={change} {...fieldProps('condition')}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</select>{field('condition')}</label>
-          {uploadsEnabled && <label className="seller-wide">Upload photo (JPEG, PNG or WebP, max 5 MB)
-            <Input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || imageUrls.length >= 10}
+          <Label className="seller-wide" htmlFor="listing-title">Listing title<Input id="listing-title" name="title" value={fields.title} onChange={change} maxLength={140} placeholder="A little detail makes it memorable" {...fieldProps('title')} />{field('title')}</Label>
+          <Label className="seller-wide" htmlFor="listing-description">Description<Textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." {...fieldProps('description')} />{field('description')}</Label>
+          <Label htmlFor="listing-category">Category<NativeSelect id="listing-category" name="category" value={fields.category} onChange={change} {...fieldProps('category')}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</NativeSelect>{field('category')}</Label>
+          <Label htmlFor="listing-condition">Condition<NativeSelect id="listing-condition" name="condition" value={fields.condition} onChange={change} {...fieldProps('condition')}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</NativeSelect>{field('condition')}</Label>
+          {uploadsEnabled ? <section className="seller-wide photo-editor" aria-label="Listing photos">
+            <Label htmlFor="listing-images">Photos · {imageUrls.length}/10</Label>
+            <p>First photo is the cover. JPEG, PNG or WebP up to 5 MB each.</p>
+            <Input id="listing-images" type="file" multiple accept="image/jpeg,image/png,image/webp"
+              disabled={!verified || busy || imageUrls.length >= 10} {...fieldProps('imageUrls')}
               onChange={async event => {
-                const file = event.currentTarget.files?.[0];
+                const files = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = '';
-                if (!file) return;
-                setBusy(true); setNotice('Uploading and checking photo…');
+                if (!files.length) return;
+                if (files.length + imageUrls.length > 10) { setMessage('Choose up to 10 photos in total.'); return; }
+                const next = [...imageUrls];
+                setBusy(true); setMessage('');
                 try {
-                  const url = await api.uploadPhoto(file);
-                  setFields(old => ({ ...old, imageUrls: [old.imageUrls.trim(), url].filter(Boolean).join('\n') }));
-                  setNotice('Photo approved.');
-                } catch (error) { setNotice(error instanceof Error ? error.message : 'Photo upload failed.'); }
+                  for (const [index, file] of files.entries()) {
+                    setNotice(`Checking photo ${index + 1} of ${files.length}…`);
+                    if (!file.size || file.size > 5000000) throw new Error(`${file.name} must be between 1 byte and 5 MB.`);
+                    const url = await api.uploadPhoto(file);
+                    if (!next.includes(url)) next.push(url);
+                    updatePhotos(next);
+                  }
+                  setNotice('Photos ready. Choose your cover below.');
+                } catch (error) { setNotice(''); setMessage(error instanceof Error ? error.message : 'Photo upload failed.'); }
                 finally { setBusy(false); }
               }} />
-          </label>}
-          <label className="seller-wide" htmlFor="listing-images">{uploadsEnabled ? 'Approved photos' : 'Image links'}<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</label>
-          <label htmlFor="listing-city">City<Input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" {...fieldProps('city')} />{field('city')}</label>
-          <label htmlFor="listing-pincode">PIN code<Input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</label>
-          <label htmlFor="listing-start-price">Starting price (₹)<Input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</label>
-          <label htmlFor="listing-reserve-price">Reserve (optional, ₹)<Input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" {...fieldProps('reservePrice')} />{field('reservePrice')}</label>
-          <label htmlFor="listing-shipping-price">Flat shipping (₹)<Input id="listing-shipping-price" name="shippingPrice" inputMode="decimal" value={fields.shippingPrice} onChange={change} placeholder="0.00" {...fieldProps('shippingPrice')} /><small>Paid by the winning buyer. Pilot limit ₹1,00,000.</small>{field('shippingPrice')}</label>
-          <label htmlFor="listing-start">Starts at<Input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} {...fieldProps('startAt')} />{field('startAt')}</label>
-          <label htmlFor="listing-end">Ends at<Input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} {...fieldProps('endAt')} />{field('endAt')}</label>
+            {!verified && <p>Complete seller verification to add photos.</p>}
+            {field('imageUrls')}
+            <div className="photo-grid">{imageUrls.map((url,index)=><div key={url}>
+              <img src={url} alt={`Listing photo ${index+1}`}/>
+              <Button type="button" variant="secondary" size="sm" disabled={busy || index===0}
+                onClick={()=>updatePhotos([url,...imageUrls.filter(item=>item!==url)])}>{index===0?'Cover':'Set cover'}</Button>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Remove photo ${index+1}`} disabled={busy}
+                onClick={()=>updatePhotos(imageUrls.filter(item=>item!==url))}>Remove</Button>
+            </div>)}</div>
+          </section> : <Label className="seller-wide" htmlFor="listing-images">Image links<Textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</Label>}
+          <Label htmlFor="listing-city">City<Input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" {...fieldProps('city')} />{field('city')}</Label>
+          <Label htmlFor="listing-pincode">PIN code<Input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</Label>
+          <Label htmlFor="listing-start-price">Starting price (₹)<Input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</Label>
+          <Label htmlFor="listing-reserve-price">Reserve (optional, ₹)<Input id="listing-reserve-price" name="reservePrice" inputMode="decimal" value={fields.reservePrice} onChange={change} placeholder="No reserve" {...fieldProps('reservePrice')} />{field('reservePrice')}</Label>
+          <Label htmlFor="listing-shipping-price">Flat shipping (₹)<Input id="listing-shipping-price" name="shippingPrice" inputMode="decimal" value={fields.shippingPrice} onChange={change} placeholder="0.00" {...fieldProps('shippingPrice')} /><small>Paid by the winning buyer. Pilot limit ₹1,00,000.</small>{field('shippingPrice')}</Label>
+          <Label htmlFor="listing-start">Starts at<Input id="listing-start" type="datetime-local" name="startAt" value={fields.startAt} onChange={change} {...fieldProps('startAt')} />{field('startAt')}</Label>
+          <Label htmlFor="listing-end">Ends at<Input id="listing-end" type="datetime-local" name="endAt" value={fields.endAt} onChange={change} {...fieldProps('endAt')} />{field('endAt')}</Label>
         </div>
         <div className="seller-wizard-actions"><span>Save as a private draft first. Publish after you review it.</span><Button className="button button-dark" disabled={busy || !verified}>{busy ? 'Saving draft…' : draftId ? 'Update draft & preview' : 'Save draft & preview'} <span aria-hidden="true">↗</span></Button></div>
       </form>}
@@ -226,6 +252,6 @@ export default function SellerListingWizard({ uploadsEnabled, ownerId, categorie
       </div>}
       {stage === 'published' && <div className="seller-published"><span>✳</span><p>Your auction is live on CROWD. You can view it from the marketplace.</p><Button className="button button-dark" onClick={onClose}>Done</Button></div>}
       {stage !== 'form' && stage !== 'published' && <p className="seller-draft-reminder">Your draft is saved for this signed-in session, even if you close this window.</p>}
-    </dialog>
+    </Dialog>
   );
 }

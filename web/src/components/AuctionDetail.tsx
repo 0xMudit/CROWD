@@ -1,7 +1,10 @@
+import { Dialog } from './ui/dialog';
+import { NativeSelect } from './ui/native-select';
+import { Label } from './ui/label';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import CategoryArt from './CategoryArt';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type Auction, type BidHistoryItem, type SellerProfile } from '../lib/api';
 
 function money(paise: number | null | undefined): string {
@@ -23,7 +26,6 @@ function amountToPaise(value: string): number | null {
 }
 
 export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBusy, onToggleWatch, onSignIn, onClose }: { id: string; isAuthenticated: boolean; isWatching: boolean; watchBusy: boolean; onToggleWatch: () => void; onSignIn: () => void; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [auction, setAuction] = useState<Auction | null>(null);
   const [bids, setBids] = useState<BidHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +37,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
   const [busy, setBusy] = useState(false);
   const [pendingBid, setPendingBid] = useState<{ amountPaise: number; key: string } | null>(null);
   const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
+  const [selectedPhoto, selectPhoto] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -42,7 +45,6 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
   const [reportReason, setReportReason] = useState('other');
   const [reportNotice, setReportNotice] = useState('');
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     let current = true;
     setLoading(true); setError('');
@@ -110,33 +112,35 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
 
   const reserveText = auction?.reserve_status === 'met' ? 'Reserve met' : auction?.reserve_status === 'not_met' ? 'Reserve not met' : auction?.reserve_status === 'no_reserve' ? 'No reserve' : '';
   return (
-    <dialog ref={dialog} className="auction-detail-dialog" aria-labelledby="auction-detail-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClose={onClose}>
-      <button className="auction-detail-close icon-button" aria-label="Close auction details" onClick={() => dialog.current?.close()}>×</button>
+    <Dialog className="auction-detail-dialog" title="Auction details" onClose={onClose}>
+      <Button variant="ghost" className="auction-detail-close icon-button" aria-label="Close auction details" onClick={onClose}>×</Button>
       {loading && <div className="auction-detail-message" role="status">Loading auction details…</div>}
       {!loading && error && <div className="auction-detail-message" role="alert"><h2>Could not open this auction.</h2><p>{error}</p><Button className="button button-dark" onClick={() => setRefresh((value) => value + 1)}>Try again</Button></div>}
       {!loading && !error && auction && <div className="auction-detail-layout">
         <div className="auction-detail-gallery">
-          <div className="auction-detail-main-image">{auction.image_urls[0] ? <img src={auction.image_urls[0]} alt={auction.title} /> : <CategoryArt name={auction.category} />}</div>
-          {auction.image_urls.length > 1 && <div className="auction-detail-thumbs">{auction.image_urls.slice(1, 6).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${auction.title}, image ${index + 2}`} loading="lazy" />)}</div>}
+          <div className="auction-detail-main-image">{auction.image_urls[0] ? <img src={auction.image_urls[selectedPhoto] ?? auction.image_urls[0]} alt={auction.title} /> : <CategoryArt name={auction.category} />}</div>
+          {auction.image_urls.length > 1 && <div className="auction-detail-thumbs">{auction.image_urls.map((image,index) =>
+            <Button type="button" key={image} variant="ghost" aria-label={`View photo ${index+1}`} aria-pressed={selectedPhoto===index}
+              onClick={()=>selectPhoto(index)}><img src={image} alt="" loading="lazy"/></Button>)}</div>}
           <p className="auction-detail-description">{auction.description}</p>
           <section className="bid-history" aria-labelledby="bid-history-title"><h3 id="bid-history-title">Bid history <span>{bids.length}</span></h3>{bids.length ? <ol>{bids.map((bid, index) => <li key={`${bid.created_at}-${index}`}><span><strong>{money(bid.amount_paise)}</strong><small>{bid.bidder}</small></span><time dateTime={bid.created_at}>{time(bid.created_at)}</time></li>)}</ol> : <p>No bids yet. You could be the first.</p>}</section>
         </div>
         <div className="auction-detail-info">
           <p className="eyebrow">{auction.category.replaceAll('_', ' ')} · {auction.condition.replaceAll('_', ' ')}</p>
           <h2 id="auction-detail-title">{auction.title}</h2>
-          <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'} <button type="button" onClick={() => void showSellerProfile()} aria-expanded={profileOpen}>Seller profile</button></p>
+          <p className="auction-detail-seller">Listed by <strong>{auction.seller_display_name || 'CROWD member'}</strong> in {auction.city || 'India'} <Button variant="ghost" type="button" onClick={() => void showSellerProfile()} aria-expanded={profileOpen}>Seller profile</Button></p>
           {profileOpen && <section className="seller-public-profile" aria-label="Seller profile">
             {profileBusy && <p role="status">Loading seller profile…</p>}
             {profileError && <p role="alert">{profileError}</p>}
             {reportNotice && <p role="status">{reportNotice}</p>}
-            {sellerProfile && <><div className="seller-public-heading"><strong>{sellerProfile.display_name}</strong><span>{sellerProfile.is_seller_verified ? 'Verified seller' : 'Seller'} · {sellerProfile.city || 'India'}</span></div><p>{sellerProfile.completed_sales_count} completed {sellerProfile.completed_sales_count === 1 ? 'sale' : 'sales'} · {sellerProfile.average_rating == null ? 'No ratings yet' : `${sellerProfile.average_rating.toFixed(1)} / 5`} ({sellerProfile.rating_count} {sellerProfile.rating_count === 1 ? 'rating' : 'ratings'})</p>{sellerProfile.reviews.length ? <ul>{sellerProfile.reviews.map((review) => <li key={review.id}><span aria-label={`${review.rating} out of 5 stars`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><strong>{review.auction_title}</strong><small>{review.review_text || 'Rating only'} · {review.reviewer_label}</small>{isAuthenticated && <div className="seller-review-report">{reportingReviewId === review.id ? <><label htmlFor={`review-report-${review.id}`}>Report reason<select id={`review-report-${review.id}`} value={reportReason} onChange={(event) => setReportReason(event.target.value)}><option value="fraud">Fraud</option><option value="abuse">Abuse</option><option value="privacy">Private information</option><option value="irrelevant">Not relevant</option><option value="other">Other</option></select></label><button type="button" onClick={() => void submitReviewReport(review.id)}>Send report</button></> : <button type="button" onClick={() => setReportingReviewId(review.id)}>Report review</button>}</div>}</li>)}</ul> : <p>No approved reviews yet.</p>}</>}
+            {sellerProfile && <><div className="seller-public-heading"><strong>{sellerProfile.display_name}</strong><span>{sellerProfile.is_seller_verified ? 'Verified seller' : 'Seller'} · {sellerProfile.city || 'India'}</span></div><p>{sellerProfile.completed_sales_count} completed {sellerProfile.completed_sales_count === 1 ? 'sale' : 'sales'} · {sellerProfile.average_rating == null ? 'No ratings yet' : `${sellerProfile.average_rating.toFixed(1)} / 5`} ({sellerProfile.rating_count} {sellerProfile.rating_count === 1 ? 'rating' : 'ratings'})</p>{sellerProfile.reviews.length ? <ul>{sellerProfile.reviews.map((review) => <li key={review.id}><span aria-label={`${review.rating} out of 5 stars`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><strong>{review.auction_title}</strong><small>{review.review_text || 'Rating only'} · {review.reviewer_label}</small>{isAuthenticated && <div className="seller-review-report">{reportingReviewId === review.id ? <><Label htmlFor={`review-report-${review.id}`}>Report reason<NativeSelect id={`review-report-${review.id}`} value={reportReason} onChange={(event) => setReportReason(event.target.value)}><option value="fraud">Fraud</option><option value="abuse">Abuse</option><option value="privacy">Private information</option><option value="irrelevant">Not relevant</option><option value="other">Other</option></NativeSelect></Label><Button variant="ghost" type="button" onClick={() => void submitReviewReport(review.id)}>Send report</Button></> : <Button variant="ghost" type="button" onClick={() => setReportingReviewId(review.id)}>Report review</Button>}</div>}</li>)}</ul> : <p>No approved reviews yet.</p>}</>}
           </section>}
-          <button className="detail-watch-button" aria-pressed={isWatching} disabled={watchBusy} onClick={onToggleWatch}>{watchBusy ? 'Updating saved items…' : isWatching ? '♥ Saved to your watchlist' : '♡ Save this auction'}</button>
+          <Button variant="ghost" className="detail-watch-button" aria-pressed={isWatching} disabled={watchBusy} onClick={onToggleWatch}>{watchBusy ? 'Updating saved items…' : isWatching ? '♥ Saved to your watchlist' : '♡ Save this auction'}</Button>
           <div className="auction-detail-price"><span>{auction.bid_count ? 'CURRENT BID' : 'STARTING PRICE'}</span><strong>{money(auction.current_bid_paise ?? auction.starting_price_paise)}</strong><span>{auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'}</span></div>
           <p className={`reserve-status reserve-${auction.reserve_status ?? 'unknown'}`}>{reserveText}</p>
           <div className="auction-detail-end"><span>AUCTION ENDS</span><strong>{time(auction.end_at)}</strong><small>The auction server decides when bidding closes.</small></div>
           <form className="bid-form" onSubmit={submit}>
-            <label htmlFor="bid-amount">Your bid (₹)</label>
+            <Label htmlFor="bid-amount">Your bid (₹)</Label>
             <div className="bid-input-row"><span>₹</span><Input id="bid-amount" inputMode="decimal" autoComplete="off" maxLength={11} placeholder={auction.next_minimum_paise == null ? 'Bidding unavailable' : (auction.next_minimum_paise / 100).toFixed(2)} value={amount} disabled={!auction.next_minimum_paise || busy || auction.status !== 'active'} onChange={(event) => { setAmount(event.target.value); setPendingBid(null); setBidError(''); setNotice(''); }} /></div>
             <p className="bid-minimum">Server minimum: <strong>{money(auction.next_minimum_paise)}</strong></p>
             {bidError && <p role="alert" className="form-message form-error">{bidError}</p>}
@@ -146,6 +150,6 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
           </form>
         </div>
       </div>}
-    </dialog>
+    </Dialog>
   );
 }

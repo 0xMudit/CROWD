@@ -1,17 +1,16 @@
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Image, Text, Alert, AppState } from "react-native";
+import { Text, AppState } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { api, ApiError, message, money, session, type Lot } from "../client";
 import {
-    api,
-    ApiError,
-    image,
-    message,
-    money,
-    session,
-    type Lot,
-} from "../client";
-import { Action, Screen, Notice, styles } from "../ui";
+    ConfirmDialog,
+    PhotoGallery,
+    Action,
+    Screen,
+    Notice,
+    styles,
+} from "../ui";
 
 export default function Detail() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +30,7 @@ function LotDetail({ id }: { id: string }) {
     const [status, setStatus] = useState("");
     const [offline, setOffline] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [pending, setPending] = useState<Retry>();
     const [retry, setRetry] = useState<Retry>();
     const [now, setNow] = useState(() => Date.now());
     const [revision, setRevision] = useState(0);
@@ -136,11 +136,7 @@ function LotDetail({ id }: { id: string }) {
             {offline && <Notice value="Unable to refresh. Reconnecting…" />}
             {lot && (
                 <>
-                    <Image
-                        style={styles.photo}
-                        source={{ uri: image(lot.image_urls[0]) }}
-                        accessibilityLabel={lot.title}
-                    />
+                    <PhotoGallery title={lot.title} urls={lot.image_urls} />
                     <Text style={styles.title}>{lot.title}</Text>
                     <Text style={styles.text}>{lot.description}</Text>
                     <Text style={styles.text}>
@@ -157,6 +153,32 @@ function LotDetail({ id }: { id: string }) {
                               "s left"
                             : "Closed"}
                     </Text>
+                    {pending && (
+                        <ConfirmDialog
+                            title={lot.title}
+                            detail={
+                                remaining <= 0
+                                    ? "Auction closed"
+                                    : minimum !== pending.amount
+                                      ? "The minimum changed. Cancel to review it."
+                                      : "Place a bid of " +
+                                        money(pending.amount) +
+                                        "?"
+                            }
+                            disabled={
+                                offline ||
+                                busy ||
+                                remaining <= 0 ||
+                                lot.status !== "active" ||
+                                minimum !== pending.amount
+                            }
+                            onDismiss={() => setPending(undefined)}
+                            onConfirm={() => {
+                                setPending(undefined);
+                                void send(pending);
+                            }}
+                        />
+                    )}
                     <Notice value={status} />
                     {retry ? (
                         <Action
@@ -176,21 +198,10 @@ function LotDetail({ id }: { id: string }) {
                                 }
                                 title={"Bid " + money(minimum)}
                                 onPress={() =>
-                                    Alert.alert(
-                                        "Confirm bid",
-                                        lot.title + " · " + money(minimum),
-                                        [
-                                            { text: "Cancel" },
-                                            {
-                                                text: "Confirm",
-                                                onPress: () =>
-                                                    void send({
-                                                        amount: minimum,
-                                                        key: randomUUID(),
-                                                    }),
-                                            },
-                                        ],
-                                    )
+                                    setPending({
+                                        amount: minimum,
+                                        key: randomUUID(),
+                                    })
                                 }
                             />
                         )

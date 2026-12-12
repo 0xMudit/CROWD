@@ -1,7 +1,16 @@
 import { useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Text } from "react-native";
 import * as Picker from "expo-image-picker";
-import { Action, Notice, Screen, Field, styles } from "../ui";
+import {
+    Card,
+    Badge,
+    Action,
+    Notice,
+    Screen,
+    Field,
+    styles,
+    PhotoGallery,
+} from "../ui";
 import { api, ApiError, message, money, practice, type Lot } from "../client";
 
 async function upload(photo: Picker.ImagePickerAsset) {
@@ -10,12 +19,13 @@ async function upload(photo: Picker.ImagePickerAsset) {
     if (!photo.fileSize)
         throw new Error("Choose a photo with a known file size.");
     const form = await api<{
+        local?: boolean;
         fields: Record<string, string>;
         url: string;
         key: string;
     }>("media/uploads", "POST", { filename, mime, size: photo.fileSize });
     const data = new FormData();
-    Object.entries(form.fields).forEach(([key, value]) =>
+    Object.entries(form.fields ?? {}).forEach(([key, value]) =>
         data.append(key, value),
     );
     data.append("file", {
@@ -23,6 +33,8 @@ async function upload(photo: Picker.ImagePickerAsset) {
         name: filename,
         type: mime,
     } as unknown as Blob);
+    if (form.local)
+        return (await api<{ url: string }>("media/local", "POST", data)).url;
     const res = await fetch(form.url, { method: "POST", body: data });
     if (!res.ok) throw new Error("Could not upload image.");
     for (let i = 0; i < 30; i++) {
@@ -47,9 +59,9 @@ const blank = {
     city: "",
     pincode: "",
     rupees: "",
-    url: "",
 };
 export default function Sell() {
+    const [photos, setPhotos] = useState<string[]>([]);
     const [fields, update] = useState(blank);
     const [draft, setDraft] = useState<Lot>();
     const [busy, setBusy] = useState(false);
@@ -62,17 +74,30 @@ export default function Sell() {
         );
     async function choose() {
         try {
+            setBusy(true);
             if (!(await Picker.requestMediaLibraryPermissionsAsync()).granted)
                 throw new Error("Allow photo access in device settings.");
             const result = await Picker.launchImageLibraryAsync({
                 mediaTypes: ["images"],
+                allowsMultipleSelection: true,
+                selectionLimit: 10 - photos.length,
             });
             if (result.canceled) return;
-            setBusy(true);
-            setNotice("Checking photo…");
-            const url = await upload(result.assets[0]);
-            update({ ...fields, url });
-            setNotice("Photo approved.");
+            if (result.assets.length + photos.length > 10)
+                throw new Error("Choose up to ten photos.");
+            for (const [index, asset] of result.assets.entries()) {
+                setNotice(
+                    "Checking photo " +
+                        (index + 1) +
+                        " of " +
+                        result.assets.length,
+                );
+                const url = await upload(asset);
+                setPhotos((previous) =>
+                    previous.includes(url) ? previous : [...previous, url],
+                );
+            }
+            setNotice("Photos ready. Tap a photo to preview.");
         } catch (e) {
             setNotice(message(e));
         } finally {
@@ -87,20 +112,20 @@ export default function Sell() {
                 await api("auctions/" + draft.id + "/publish", "POST");
                 setDraft(undefined);
                 update(blank);
+                setPhotos([]);
                 setNotice("Published. Your auction ends in 24 hours.");
             } else {
-                const { rupees, url, ...details } = fields;
-                if (
-                    !/^\d{1,8}(\.\d{1,2})?$/.test(rupees) ||
-                    !url.startsWith("https://")
-                )
-                    throw new Error("Enter a rupee price and HTTPS image.");
+                const { rupees, ...details } = fields;
+                if (!/^\d{1,8}(\.\d{1,2})?$/.test(rupees) || !photos.length)
+                    throw new Error(
+                        "Enter a rupee price and choose at least one photo.",
+                    );
                 const body = {
                     ...details,
                     category: fields.category.toLowerCase(),
                     starting_price_paise: Math.round(Number(rupees) * 100),
                     condition: "good",
-                    image_urls: [url],
+                    image_urls: photos,
                     end_at: new Date(Date.now() + 86400000).toISOString(),
                 };
                 setDraft(await api<Lot>("auctions", "POST", body));
@@ -115,7 +140,8 @@ export default function Sell() {
         <Screen>
             <Notice value={notice} />
             {draft ? (
-                <View style={styles.card}>
+                <Card>
+                    <Badge value="Draft" />
                     <Text style={styles.title}>
                         {draft.title} · {money(draft.starting_price_paise)}
                     </Text>
@@ -128,10 +154,11 @@ export default function Sell() {
                         disabled={busy}
                         onPress={() => {
                             update(blank);
+                            setPhotos([]);
                             setDraft(undefined);
                         }}
                     />
-                </View>
+                </Card>
             ) : (
                 <>
                     <Text style={styles.text}>
@@ -144,8 +171,24 @@ export default function Sell() {
                                 key={key}
                                 editable={!busy}
                                 placeholder={
-                                    key === "url" ? "Approved photo URL" : key
+                                    {
+                                        title: "Listing title",
+                                        description:
+                                            "Description (20+ characters)",
+                                        category: "Category",
+                                        city: "City",
+                                        pincode: "PIN code",
+                                        rupees: "Starting price in INR",
+                                    }[key]
                                 }
+                                keyboardType={
+                                    key === "rupees"
+                                        ? "decimal-pad"
+                                        : key === "pincode"
+                                          ? "number-pad"
+                                          : "default"
+                                }
+                                multiline={key === "description"}
                                 value={fields[key]}
                                 onChangeText={(text) =>
                                     update({ ...fields, [key]: text })
@@ -154,19 +197,17 @@ export default function Sell() {
                         ),
                     )}
                     <Action
-                        disabled={busy}
-                        title="Choose photo for review"
+                        disabled={busy || photos.length >= 10}
+                        title={"Add photos · " + photos.length + "/10"}
                         onPress={() => void choose()}
                     />
                 </>
             )}
-            {fields.url.startsWith("https://") && (
-                <Image
-                    source={{ uri: fields.url }}
-                    style={styles.photo}
-                    accessibilityLabel="Listing preview"
-                />
-            )}
+            <PhotoGallery
+                title={fields.title || "Listing"}
+                urls={photos}
+                update={draft || busy ? undefined : setPhotos}
+            />
             <Action
                 disabled={busy}
                 title={draft ? "Publish auction" : "Save draft and preview"}
