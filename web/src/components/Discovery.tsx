@@ -83,7 +83,8 @@ export function Discovery({
                 <p>
                     Use the last 30 days of views, saves and bids for account
                     picks. Separate from this tab’s spotlight. Up to 200
-                    signals, cleared here when disabled.
+                    signals, cleared here when disabled. We compare two rankings
+                    and record whether you open a first pick within 24 hours.
                 </p>
             )}
             {error && (

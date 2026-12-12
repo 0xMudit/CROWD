@@ -1,3 +1,4 @@
+import { MatchSearch } from "./Intelligence";
 import { Suggestions } from "./Suggestions";
 import { discovery } from "../shared/discovery";
 import { router, useFocusEffect } from "expo-router";
@@ -110,6 +111,9 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                         setPage(1);
                     }}
                 />
+            )}
+            {!saved && (
+                <MatchSearch query={query} visual={!!signedIn && !practice} />
             )}
             {!saved && categories.length > 0 && (
                 <ScrollView

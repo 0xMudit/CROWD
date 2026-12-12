@@ -1457,7 +1457,7 @@ def test_discovery_opt_in_ranking_and_forget(client):
 
 def test_concepts_signals_and_visual_distance():
     from crowd.find import concepts, local_path, signature
-    from crowd.insights import signals
+    from crowd.insights import signals, velocity_limit
     from PIL import Image
 
     assert concepts("ghadi घड़ी watch") == {"watch"}
@@ -1467,5 +1467,7 @@ def test_concepts_signals_and_visual_distance():
     assert signature(Image.new("RGB", (20, 20), "red")) != signature(
         Image.new("RGB", (20, 20), "blue")
     )
+    assert velocity_limit([2] * 19) is None
+    assert velocity_limit([2] * 20 + [200]) == 6
     assert signals(3, 2, 2, 60) == []
     assert len(signals(16, 2, 12, 45)) == 3

@@ -1,6 +1,7 @@
 """Seller performance and moderator-only review signals."""
 
 from datetime import timedelta
+from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import distinct, func, select
@@ -86,6 +87,15 @@ def signals(count, unique, top, seconds):
     return reasons
 
 
+def velocity_limit(samples):
+    """Robust reference distribution of bids per bidder per lot."""
+    if len(samples) < 20:
+        return None
+    center = median(samples)
+    mad = median(abs(x - center) for x in samples)
+    return center + 4 * max(1.0, 1.4826 * mad)
+
+
 @router.get("/review")
 def review(db: Session = Depends(get_db), user: User = Depends(moderator)):
     pairs = (
@@ -114,9 +124,21 @@ def review(db: Session = Depends(get_db), user: User = Depends(moderator)):
         .order_by(func.sum(pairs.c.n).desc())
         .limit(200)
     )
+    # Use a separate time window so a current burst cannot raise its own baseline.
+    cutoff = now_utc() - timedelta(hours=24)
+    history = db.execute(
+        select(func.count(), func.count(distinct(Bid.bidder_id)))
+        .where(Bid.created_at >= cutoff - timedelta(days=14), Bid.created_at < cutoff)
+        .group_by(Bid.auction_id)
+        .order_by(func.max(Bid.created_at).desc())
+        .limit(1000)
+    )
+    limit = velocity_limit([n / k for n, k in history if k])
     flags = []
     for lot, total, unique, top, first, last in groups:
         reasons = signals(int(total), unique, top, (last - first).total_seconds())
+        if limit is not None and int(total) / unique > limit:
+            reasons.append("Bids per bidder unusually high against recent lots")
         if reasons:
             flags.append(
                 {"auction_id": lot, "bids": int(total), "bidders": unique, "reasons": reasons}

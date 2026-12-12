@@ -78,7 +78,8 @@ export function Suggestions({ source }: { source?: string }) {
             {!source && (
                 <Text style={styles.footnote}>
                     Use 30 days of views, saves and bids for account picks. Up
-                    to 200 signals. Separate from the session spotlight.
+                    to 200 signals. We compare two rankings and record whether
+                    you open a first pick within 24 hours.
                 </Text>
             )}
             <Notice value={changeError || error} />
@@ -102,12 +103,17 @@ export function Suggestions({ source }: { source?: string }) {
                             accessibilityRole="button"
                             key={item.id}
                             style={{ width: 184, gap: 6 }}
-                            onPress={() =>
+                            onPress={() => {
+                                if (!source)
+                                    void api(
+                                        "discovery/opened/" + item.id,
+                                        "POST",
+                                    ).catch(() => {});
                                 router.navigate({
                                     pathname: "/auction",
                                     params: { id: item.id },
-                                })
-                            }
+                                });
+                            }}
                         >
                             {item.image_urls[0] && (
                                 <Image
