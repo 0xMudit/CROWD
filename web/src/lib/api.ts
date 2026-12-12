@@ -26,6 +26,7 @@ export interface User {
   display_name: string;
   city: string | null;
   pincode: string | null;
+  uploads_enabled?: boolean;
   is_seller_verified: boolean;
   seller_verification_status: 'not_started' | 'pending' | 'verified' | 'rejected' | 'expired' | 'provider_timeout' | 'manual_review';
   seller_kyc_mode: 'hosted' | 'development_demo' | 'unavailable';
@@ -255,6 +256,26 @@ async function request<T>(
 }
 
 export const api = {
+  uploadPhoto: async (file: File) => {
+    const form = await request<{key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
+      method: 'POST', body: JSON.stringify({filename:file.name,mime:file.type,size:file.size}),
+    });
+    const body = new FormData();
+    for (const [key,value] of Object.entries(form.fields)) body.append(key,value);
+    body.append('file', file);
+    const response = await fetch(form.url, {method:'POST',body,credentials:'omit'});
+    if (!response.ok) throw new Error('Upload failed.');
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try {
+        const result = await request<{url:string}>('/v1/media/approve', {method:'POST', body:JSON.stringify({key:form.key})});
+        return result.url;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        await new Promise(resolve => window.setTimeout(resolve,3000));
+      }
+    }
+    throw new Error('Scan timed out. Try the photo again.');
+  },
   guest: () => request<{ access_token: string }>("/v1/practice/guest", { method: "POST", authenticated: false }),
   seed: (scenario: string, category: string, count: number) =>
     request<{ created: number }>("/v1/practice/seed", {

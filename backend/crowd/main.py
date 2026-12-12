@@ -30,6 +30,9 @@ from sqlalchemy.orm import Session
 from crowd.auction_stream import create_auction_stream
 from crowd.config import settings
 from crowd.database import get_db
+from crowd.media import enabled as media_enabled
+from crowd.media import require_approved
+from crowd.media import router as media_router
 from crowd.models import (
     Auction,
     AuctionStatus,
@@ -141,6 +144,7 @@ app = FastAPI(
     description="India-first auctions, bidding, and post-auction order lifecycle.",
     lifespan=lifespan,
 )
+app.include_router(media_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -573,6 +577,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
         if user.is_seller_verified
         else "not_started",
         "seller_kyc_mode": kyc_mode,
+        "uploads_enabled": media_enabled(),
         "created_at": user.created_at.isoformat(),
     }
 
@@ -942,6 +947,7 @@ def create_auction(
 ):
     if not user.is_seller_verified:
         raise HTTPException(403, "Complete seller verification before creating listings")
+    require_approved(data.image_urls, user)
     auction = Auction(
         id=uuid.uuid4(),
         seller_id=user.id,
@@ -1012,6 +1018,7 @@ def update_auction(
         validated = AuctionCreate.model_validate(candidate)
     except ValidationError as exc:
         raise HTTPException(422, "Draft fields are invalid") from exc
+    require_approved(validated.image_urls, user)
     for field in candidate:
         value = getattr(validated, field)
         if field == "image_urls":
@@ -1037,6 +1044,7 @@ def publish_auction(
         raise HTTPException(409, "Only draft auctions can be published")
     if auction.end_at <= now_utc():
         raise HTTPException(409, "Auction end time has passed")
+    require_approved(auction.image_urls, user)
     auction.status = AuctionStatus.ACTIVE
     db.add(
         AuditLog(

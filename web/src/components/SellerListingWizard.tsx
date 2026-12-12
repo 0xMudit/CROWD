@@ -94,7 +94,7 @@ function validate(fields: Fields): { payload: AuctionDraftInput | null; errors: 
 
 function formatMoney(paise: number): string { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100); }
 
-export default function SellerListingWizard({ ownerId, categories, isSellerVerified, sellerKycMode, existingDraft, onClose }: { ownerId: string; categories: string[]; isSellerVerified: boolean; sellerKycMode: 'hosted' | 'development_demo' | 'unavailable'; existingDraft?: Auction | null; onClose: () => void }) {
+export default function SellerListingWizard({ uploadsEnabled, ownerId, categories, isSellerVerified, sellerKycMode, existingDraft, onClose }: { uploadsEnabled?: boolean; ownerId: string; categories: string[]; isSellerVerified: boolean; sellerKycMode: 'hosted' | 'development_demo' | 'unavailable'; existingDraft?: Auction | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => existingDraft ? { fields: fieldsFromAuction(existingDraft), draftId: existingDraft.id } : readSaved(ownerId, categories[0] ?? 'collectibles'));
@@ -193,7 +193,22 @@ export default function SellerListingWizard({ ownerId, categories, isSellerVerif
           <label className="seller-wide" htmlFor="listing-description">Description<textarea id="listing-description" name="description" rows={4} value={fields.description} onChange={change} maxLength={5000} placeholder="Tell buyers what makes it special, and mention any wear." {...fieldProps('description')} />{field('description')}</label>
           <label htmlFor="listing-category">Category<select id="listing-category" name="category" value={fields.category} onChange={change} {...fieldProps('category')}>{categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}</select>{field('category')}</label>
           <label htmlFor="listing-condition">Condition<select id="listing-condition" name="condition" value={fields.condition} onChange={change} {...fieldProps('condition')}>{CONDITIONS.map((condition) => <option key={condition.value} value={condition.value}>{condition.label}</option>)}</select>{field('condition')}</label>
-          <label className="seller-wide" htmlFor="listing-images">Image links<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</label>
+          {uploadsEnabled && <label className="seller-wide">Upload photo (JPEG, PNG or WebP, max 5 MB)
+            <Input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || imageUrls.length >= 10}
+              onChange={async event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (!file) return;
+                setBusy(true); setNotice('Uploading and checking photo…');
+                try {
+                  const url = await api.uploadPhoto(file);
+                  setFields(old => ({ ...old, imageUrls: [old.imageUrls.trim(), url].filter(Boolean).join('\n') }));
+                  setNotice('Photo approved.');
+                } catch (error) { setNotice(error instanceof Error ? error.message : 'Photo upload failed.'); }
+                finally { setBusy(false); }
+              }} />
+          </label>}
+          <label className="seller-wide" htmlFor="listing-images">{uploadsEnabled ? 'Approved photos' : 'Image links'}<textarea id="listing-images" name="imageUrls" rows={3} value={fields.imageUrls} onChange={change} placeholder="https://… (one HTTPS image URL per line, up to 10)" {...fieldProps('imageUrls')} />{field('imageUrls')}</label>
           <label htmlFor="listing-city">City<Input id="listing-city" name="city" value={fields.city} onChange={change} maxLength={80} autoComplete="address-level2" {...fieldProps('city')} />{field('city')}</label>
           <label htmlFor="listing-pincode">PIN code<Input id="listing-pincode" name="pincode" inputMode="numeric" value={fields.pincode} onChange={change} maxLength={6} autoComplete="postal-code" {...fieldProps('pincode')} />{field('pincode')}</label>
           <label htmlFor="listing-start-price">Starting price (₹)<Input id="listing-start-price" name="startingPrice" inputMode="decimal" value={fields.startingPrice} onChange={change} placeholder="1000.00" {...fieldProps('startingPrice')} />{field('startingPrice')}</label>
