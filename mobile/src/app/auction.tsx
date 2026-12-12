@@ -1,0 +1,213 @@
+import { useLocalSearchParams, useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { Image, Text, Alert, AppState } from "react-native";
+import { randomUUID } from "expo-crypto";
+import {
+    api,
+    ApiError,
+    image,
+    message,
+    money,
+    session,
+    type Lot,
+} from "../client";
+import { Action, Screen, Notice, styles } from "../ui";
+
+export default function Detail() {
+    const { id } = useLocalSearchParams<{ id: string }>();
+    if (!id || !/^[a-f0-9-]{36}$/i.test(id))
+        return (
+            <Screen>
+                <Notice value="Invalid auction link" />
+            </Screen>
+        );
+    return <LotDetail key={id} id={id} />;
+}
+type Retry = { key: string; amount: number };
+function LotDetail({ id }: { id: string }) {
+    const [lot, setLot] = useState<Lot>();
+    const [history, setHistory] = useState<number[]>([]);
+    const [saved, setSaved] = useState(false);
+    const [status, setStatus] = useState("");
+    const [offline, setOffline] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [retry, setRetry] = useState<Retry>();
+    const [now, setNow] = useState(() => Date.now());
+    const [revision, setRevision] = useState(0);
+    const lock = useRef(false);
+    const path = "auctions/" + id;
+    useFocusEffect(
+        useCallback(() => {
+            let live = true;
+            let loading = false;
+            async function refresh() {
+                if (loading) return;
+                loading = true;
+                try {
+                    const [detail, bids] = await Promise.all([
+                        api<Lot>(path),
+                        api<{ items: { amount_paise: number }[] }>(
+                            path + "/bids",
+                        ),
+                    ]);
+                    if (live) {
+                        setLot(detail);
+                        setHistory(bids.items.map((b) => b.amount_paise));
+                        setOffline(false);
+                    }
+                } catch {
+                    if (live) setOffline(true);
+                } finally {
+                    loading = false;
+                }
+            }
+            void refresh();
+            void session()
+                .then(async (token) => {
+                    if (token) {
+                        const saved = await api<{ items: Lot[] }>(
+                            "me/watchlist",
+                        );
+                        if (live)
+                            setSaved(saved.items.some((l) => l.id === id));
+                    } else if (live) setSaved(false);
+                })
+                .catch(() => {});
+            const tick = setInterval(() => setNow(Date.now()), 1000);
+            const poll = setInterval(refresh, 6000);
+            const foreground = AppState.addEventListener("change", (state) => {
+                if (state === "active") void refresh();
+            });
+            return () => {
+                live = false;
+                clearInterval(tick);
+                clearInterval(poll);
+                foreground.remove();
+            };
+        }, [id, path, revision]),
+    );
+    async function send(attempt: Retry) {
+        if (lock.current) return;
+        lock.current = true;
+        setBusy(true);
+        try {
+            await api(
+                path + "/bids",
+                "POST",
+                { amount_paise: attempt.amount },
+                attempt.key,
+            );
+            setStatus("Bid accepted. Check Account for updates.");
+            setRetry(undefined);
+        } catch (error) {
+            const unknown = !(error instanceof ApiError) || error.status >= 500;
+            setRetry(unknown ? attempt : undefined);
+            setStatus(
+                unknown
+                    ? "Result unknown. Retry the same bid."
+                    : message(error),
+            );
+        } finally {
+            setRevision((n) => n + 1);
+            lock.current = false;
+            setBusy(false);
+        }
+    }
+    async function toggle() {
+        if (lock.current) return;
+        lock.current = true;
+        setBusy(true);
+        try {
+            await api(path + "/watchlist", saved ? "DELETE" : "PUT");
+            setSaved(!saved);
+        } catch (error) {
+            setStatus(message(error));
+        } finally {
+            lock.current = false;
+            setBusy(false);
+        }
+    }
+    const remaining = lot
+        ? Math.ceil((Date.parse(lot.end_at) - now) / 1000)
+        : 0;
+    const minimum = lot?.next_minimum_paise;
+    return (
+        <Screen>
+            {offline && <Notice value="Unable to refresh. Reconnecting…" />}
+            {lot && (
+                <>
+                    <Image
+                        style={styles.photo}
+                        source={{ uri: image(lot.image_urls[0]) }}
+                        accessibilityLabel={lot.title}
+                    />
+                    <Text style={styles.title}>{lot.title}</Text>
+                    <Text style={styles.text}>{lot.description}</Text>
+                    <Text style={styles.text}>
+                        {lot.current_bid_paise ? "Current" : "Starting"}{" "}
+                        {money(
+                            lot.current_bid_paise ?? lot.starting_price_paise,
+                        )}
+                    </Text>
+                    <Text style={styles.text}>
+                        {remaining > 0 && lot.status === "active"
+                            ? Math.floor(remaining / 60) +
+                              "m " +
+                              (remaining % 60) +
+                              "s left"
+                            : "Closed"}
+                    </Text>
+                    <Notice value={status} />
+                    {retry ? (
+                        <Action
+                            title={"Retry " + money(retry.amount)}
+                            disabled={busy}
+                            onPress={() => void send(retry)}
+                        />
+                    ) : (
+                        minimum != null && (
+                            <Action
+                                disabled={
+                                    offline ||
+                                    busy ||
+                                    remaining <= 0 ||
+                                    lot.status !== "active" ||
+                                    Date.parse(lot.start_at) > now
+                                }
+                                title={"Bid " + money(minimum)}
+                                onPress={() =>
+                                    Alert.alert(
+                                        "Confirm bid",
+                                        lot.title + " · " + money(minimum),
+                                        [
+                                            { text: "Cancel" },
+                                            {
+                                                text: "Confirm",
+                                                onPress: () =>
+                                                    void send({
+                                                        amount: minimum,
+                                                        key: randomUUID(),
+                                                    }),
+                                            },
+                                        ],
+                                    )
+                                }
+                            />
+                        )
+                    )}
+                    <Action
+                        title={saved ? "Remove from saved" : "Save auction"}
+                        disabled={busy}
+                        onPress={() => void toggle()}
+                    />
+                    <Text style={styles.title}>Recent bids</Text>
+                    {history.map((value, i) => (
+                        <Text key={i} style={styles.text}>
+                            Member · {money(value)}
+                        </Text>
+                    ))}
+                </>
+            )}
+        </Screen>
+    );
+}
