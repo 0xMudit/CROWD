@@ -95,7 +95,7 @@ async def observe(request: Request, call_next):
             response = await call_next(request)
         status = response.status_code
         response.headers["X-Request-ID"] = request_id
-        response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("Cache-Control", "no-store")
         return response
     finally:
         route = getattr(request.scope.get("route"), "path", "unmatched")
