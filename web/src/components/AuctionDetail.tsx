@@ -1,3 +1,4 @@
+import { discovery } from '../../../mobile/src/discovery';
 import { Dialog } from './ui/dialog';
 import { NativeSelect } from './ui/native-select';
 import { Label } from './ui/label';
@@ -51,7 +52,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
     let timer: number;
     function poll() {
       Promise.all([api.auction(id), api.bidHistory(id)])
-      .then(([detail, history]) => { if (current) { setAuction(detail); setBids(history.items);
+      .then(([detail, history]) => { if (current) { setAuction(detail); discovery.learn(detail,"view"); setBids(history.items);
         if (detail.status === 'active') timer = window.setTimeout(poll, 5000); } })
       .catch((reason: unknown) => { if (current) setError(reason instanceof ApiError ? reason.message : 'Auction details could not be loaded. Please try again.'); })
       .finally(() => { if (current) setLoading(false); });
@@ -64,6 +65,7 @@ export default function AuctionDetail({ id, isAuthenticated, isWatching, watchBu
     setBusy(true); setBidError(''); setNotice('');
     try {
       const result = await api.placeBid(id, amountPaise, key);
+      if (auction) discovery.learn(auction,"bid");
       setPendingBid(null);
       setNotice(result.replayed ? 'Your earlier bid was already recorded. We did not create another bid.' : 'Your bid is in. Good luck!');
       setRefresh((value) => value + 1);

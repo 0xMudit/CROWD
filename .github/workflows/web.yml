@@ -1,9 +1,9 @@
 name: Web client
 on:
   push:
-    paths: ["web/**"]
+    paths: ["web/**", "mobile/src/discovery.ts"]
   pull_request:
-    paths: ["web/**"]
+    paths: ["web/**", "mobile/src/discovery.ts"]
 jobs:
   web:
     runs-on: ubuntu-latest

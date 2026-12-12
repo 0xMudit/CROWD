@@ -1,3 +1,4 @@
+import { discovery } from '../../../mobile/src/discovery';
 export interface ApiErrorDetail {
   field?: string;
   message?: string;
@@ -209,6 +210,7 @@ const API_BASE_URL = publicPractice || import.meta.env.VITE_PRIVATE_BETA === "tr
 let accessToken: string | null = publicPractice ? sessionStorage.getItem("crowd-guest") : null;
 
 export function setAccessToken(token: string | null): void {
+  discovery.reset();
   accessToken = token;
   if (publicPractice) {
     if (token) sessionStorage.setItem("crowd-guest", token);
