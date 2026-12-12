@@ -1,3 +1,4 @@
+import { discovery } from "../../shared/discovery";
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Text, AppState } from "react-native";
@@ -52,6 +53,7 @@ function LotDetail({ id }: { id: string }) {
                     ]);
                     if (live) {
                         setLot(detail);
+                        discovery.learn(detail, "view");
                         setHistory(bids.items.map((b) => b.amount_paise));
                         setOffline(false);
                     }
@@ -97,6 +99,7 @@ function LotDetail({ id }: { id: string }) {
                 { amount_paise: attempt.amount },
                 attempt.key,
             );
+            if (lot) discovery.learn(lot, "bid");
             setStatus("Bid accepted. Check Account for updates.");
             setRetry(undefined);
         } catch (error) {
@@ -119,6 +122,7 @@ function LotDetail({ id }: { id: string }) {
         setBusy(true);
         try {
             await api(path + "/watchlist", saved ? "DELETE" : "PUT");
+            if (lot) discovery.learn(lot, saved ? "remove" : "save");
             setSaved(!saved);
         } catch (error) {
             setStatus(message(error));

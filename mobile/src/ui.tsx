@@ -13,13 +13,41 @@ import { image } from "./client";
 import { useState, type ReactNode } from "react";
 
 export const colors = {
-    background: "#000",
-    surface: "#18191f",
+    background: "#07090f",
+    surface: "#111520",
     primary: "#275bea",
     text: "#fff",
     muted: "#c6cadd",
 };
 export const styles = StyleSheet.create({
+    heading: {
+        fontSize: 32,
+        fontWeight: "600",
+        letterSpacing: -1.1,
+        color: "#f4f7ff",
+    },
+    spotlight: {
+        padding: 20,
+        gap: 10,
+        borderRadius: 26,
+        borderWidth: 1,
+        borderColor: "#3b5081",
+        backgroundColor: "#152343",
+    },
+    cover: {
+        width: "100%",
+        height: 184,
+        borderRadius: 18,
+        backgroundColor: "#21345c",
+    },
+    kicker: {
+        fontSize: 12,
+        letterSpacing: 1.4,
+        fontWeight: "700",
+        textTransform: "uppercase",
+        color: "#c4d7ff",
+    },
+    footnote: { fontSize: 13, lineHeight: 19, color: "#c0cde4" },
     card: {
         padding: 16,
         gap: 12,

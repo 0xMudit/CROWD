@@ -1,12 +1,13 @@
+import { discovery } from '../../../mobile/shared/discovery';
 import { NativeSelect } from './ui/native-select';
 import { Label } from './ui/label';
 import { Skeleton } from './ui/skeleton';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
-import { Search, Clock3 } from 'lucide-react';
+import { Search, Clock3, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { api, ApiError, type Auction } from '../lib/api';
 import CategoryArt from './CategoryArt';
 import AuctionDetail from './AuctionDetail';
@@ -159,12 +160,18 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
     setWatchBusy((ids) => [...ids, id]); setWatchError('');
     try {
       if (watching) await api.removeFromWatchlist(id); else await api.addToWatchlist(id);
+      const lot = items.find(item => item.id === id);
+      if (lot) discovery.learn(lot, watching ? "remove" : "save");
       setWatchIds((ids) => watching ? ids.filter((value) => value !== id) : [...new Set([...ids, id])]);
       window.dispatchEvent(new CustomEvent('crowd:watchlist-changed', { detail: { auctionId: id, watching: !watching } }));
     } catch (reason) { setWatchError(reason instanceof ApiError ? reason.message : 'Saved items could not be updated. Try again.'); }
     finally { setWatchBusy((ids) => ids.filter((value) => value !== id)); }
   }
 
+  useSyncExternalStore(discovery.subscribe, discovery.snapshot);
+  const personal = discovery.enabled();
+  const spotlight = discovery.pick(items);
+  const pick = items.length > 1 ? spotlight?.item : undefined;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
     <section className="auction-browser" aria-labelledby="auctions-title">
@@ -181,6 +188,28 @@ export default function AuctionBrowser({ categories, isAuthenticated, onSignIn }
         <Button variant="ghost" className={`filter-chip ${filters.category === '' ? 'filter-selected' : ''}`} aria-pressed={filters.category === ''} onClick={() => update({ category: '', page: 1 })}><CategoryArt name="all" />Everything</Button>
         {categories.map((category) => <Button variant="ghost" key={category} className={`filter-chip ${filters.category === category ? 'filter-selected' : ''}`} aria-pressed={filters.category === category} onClick={() => update({ category: filters.category === category ? '' : category, page: 1 })}><CategoryArt name={category} />{category.replaceAll('_', ' ')}</Button>)}
       </div>
+      {((!loading && !error) || personal) && <section className="edit-shell" aria-label="Auction spotlight">
+        {!loading && pick && <div className="edit-hero">
+          <div className="edit-copy">
+            <div className="edit-kicker"><Sparkles size={15}/>{personal ? 'For you' : 'Spotlight'} <span /> {spotlight?.reason}</div>
+            <h2>{pick.title}</h2>
+            <p>{pick.city} · {remaining(pick.end_at)}</p>
+            <div className="edit-actions">
+              <Button onClick={() => openAuction(pick.id)}>Explore lot <ArrowUpRight /></Button>
+              <strong>{money(pick.current_bid_paise ?? pick.starting_price_paise)}</strong>
+              {personal && <Button variant="ghost" onClick={() => discovery.learn(pick, 'less')}>Show less</Button>}
+            </div>
+          </div>
+          <div className="edit-art" aria-hidden="true">
+            <CategoryArt name={pick.category}/>
+            {pick.image_urls[0] && <img key={pick.image_urls[0]} src={pick.image_urls[0]} alt="" onError={e=>{e.currentTarget.hidden=true}}/>}
+          </div>
+        </div>}
+        {(items.length > 0 || personal) && <div className="edit-settings">
+          <span>{personal ? 'Learning from views, saves and bids in this tab.' : 'Use views, saves and bids for picks in this tab only.'}</span>
+          <Button variant="ghost" size="sm" aria-pressed={personal} onClick={() => discovery.reset(!personal)}>{personal ? 'Turn off & clear' : 'Personalize picks'}</Button>
+        </div>}
+      </section>}
       <div className="auction-browser-head">
         <div><p className="eyebrow">ENDING SOONEST</p><h2 id="auctions-title">Live auctions</h2></div>
         <p className="auction-count" aria-live="polite">{loading ? 'Finding good things…' : `${total.toLocaleString('en-IN')} ${total === 1 ? 'auction' : 'auctions'}`}</p>

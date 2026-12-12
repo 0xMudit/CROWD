@@ -1,3 +1,4 @@
+import { discovery } from "../shared/discovery";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -20,10 +21,12 @@ export const practice = process.env.EXPO_PUBLIC_PRACTICE === "true";
 const key = "crowd." + base.replace(/[^A-Za-z0-9]/g, "_");
 export const deviceKey = key + ".push";
 export const session = () => SecureStore.getItemAsync(key);
-export const saveSession = (value: string) =>
-    value
+export const saveSession = (value: string) => {
+    discovery.reset();
+    return value
         ? SecureStore.setItemAsync(key, value)
         : SecureStore.deleteItemAsync(key);
+};
 export const image = (url: string) =>
     url?.startsWith("/practice/") || url?.startsWith("/v1/media/photos/")
         ? base + url
@@ -38,6 +41,7 @@ export const message = (e: unknown) =>
 export type Lot = {
     id: string;
     title: string;
+    category: string;
     description: string;
     image_urls: string[];
     city: string;
