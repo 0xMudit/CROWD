@@ -1,0 +1,91 @@
+{
+  "asOf": "2026-12-14",
+  "suites": [
+    {
+      "name": "Backend",
+      "passed": 73,
+      "run": "49215229166",
+      "commit": "6ec7578",
+      "detail": "Bid conflicts, settlement, orders, notifications, discovery and provider adapters."
+    },
+    {
+      "name": "Web client",
+      "passed": 31,
+      "run": "49212543581",
+      "commit": "82dd76b",
+      "detail": "Browsing, seller tools, checkout, accessibility, API behavior and ranking."
+    },
+    {
+      "name": "Hosted guide",
+      "passed": 5,
+      "run": "49215229251",
+      "commit": "6ec7578",
+      "detail": "The project tour, gallery, bid example, bidding story and interactive system map."
+    }
+  ],
+  "workloads": [
+    {
+      "name": "One busy listing",
+      "date": "2026-12-11",
+      "bidders": 40,
+      "auctions": 1,
+      "concurrency": 40,
+      "elapsedSeconds": 22.006,
+      "latencyMs": {
+        "p50": 15792.52,
+        "p95": 21020.7,
+        "p99": 21250.33,
+        "max": 21250.33
+      },
+      "outcomes": {
+        "accepted": 40,
+        "conflict_retries": 759,
+        "transport_retries": 0,
+        "errors": 0
+      },
+      "verifiedAuctions": 1
+    },
+    {
+      "name": "Ten listings",
+      "date": "2026-12-11",
+      "bidders": 100,
+      "auctions": 10,
+      "concurrency": 50,
+      "elapsedSeconds": 16.095,
+      "latencyMs": {
+        "p50": 9575.27,
+        "p95": 15150.75,
+        "p99": 15223.76,
+        "max": 15240.87
+      },
+      "outcomes": {
+        "accepted": 100,
+        "conflict_retries": 348,
+        "transport_retries": 0,
+        "errors": 0
+      },
+      "verifiedAuctions": 10
+    },
+    {
+      "name": "Ten listings under load",
+      "date": "2026-12-14",
+      "bidders": 100,
+      "auctions": 10,
+      "concurrency": 20,
+      "elapsedSeconds": 46.074,
+      "latencyMs": {
+        "p50": 23615.73,
+        "p95": 43931.21,
+        "p99": 44372.12,
+        "max": 44430.25
+      },
+      "outcomes": {
+        "accepted": 100,
+        "conflict_retries": 136,
+        "transport_retries": 0,
+        "errors": 0
+      },
+      "verifiedAuctions": 10
+    }
+  ]
+}

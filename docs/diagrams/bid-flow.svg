@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="452" viewBox="0 0 1080 452" font-family="Arial, Helvetica, sans-serif" role="img">
+  <title>Three requests after Asha’s bid was committed. Replaying her original request returns a receipt. The other two requests are rejected.</title>
+  <defs><linearGradient id="base" x2="1" y2="1"><stop stop-color="#132541"/><stop offset="1" stop-color="#09101E"/></linearGradient></defs>
+  <rect x="1" y="1" width="1078" height="450" rx="24" fill="url(#base)" stroke="#314963"/>
+  <text x="540" y="48" font-size="32" fill="#F6FAFF" font-weight="700" text-anchor="middle">Asha bids ₹2,000. Her phone loses the reply.</text>
+  <text x="540" y="84" font-size="21" fill="#B8C9E3" font-weight="400" text-anchor="middle">The database has already recorded one bid. Which request arrives next?</text>
+  <path d="M540 102v17H196v7M540 119h344v7" fill="none" stroke="#314963" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M196 119v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M540 119v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M884 119v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="36" y="153" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="196" y="190" font-size="22" fill="#7AC8FF" font-weight="700" text-anchor="middle">Asha retries ₹2,000</text>
+  <text x="196" y="221" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">Same buyer, key and amount</text>
+  <rect x="380" y="153" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="540" y="190" font-size="22" fill="#BBA8FF" font-weight="700" text-anchor="middle">Dev bids ₹2,000</text>
+  <text x="540" y="221" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">New buyer, old price</text>
+  <rect x="724" y="153" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="884" y="190" font-size="22" fill="#FFD06E" font-weight="700" text-anchor="middle">Asha changes to ₹2,200</text>
+  <text x="884" y="221" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">Same key, different amount</text>
+  <path d="M196 251v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M540 251v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M884 251v28m-7 -8 7 8 7-8" fill="none" stroke="#7593BD" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="36" y="285" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="196" y="322" font-size="22" fill="#69E4C4" font-weight="700" text-anchor="middle">201  ·  Original receipt</text>
+  <text x="196" y="353" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">No extra bid is created.</text>
+  <rect x="380" y="285" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="540" y="322" font-size="22" fill="#FFD06E" font-weight="700" text-anchor="middle">409  ·  Price changed</text>
+  <text x="540" y="353" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">Dev can choose to bid ₹2,100.</text>
+  <rect x="724" y="285" width="320" height="92" rx="13" fill="#112138" stroke="#314963"/>
+  <text x="884" y="322" font-size="22" fill="#FFD06E" font-weight="700" text-anchor="middle">409  ·  Key already used</text>
+  <text x="884" y="353" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="middle">A new offer needs a new key.</text>
+  <text x="540" y="424" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="middle">Asha still leads. The winner is decided when the auction closes.</text>
+</svg>
