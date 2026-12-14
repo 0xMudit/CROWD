@@ -145,6 +145,6 @@ Open [localhost on port 8088](http://127.0.0.1:8088) and follow the [buyer and s
 
 ## What remains before a commercial launch?
 
-CROWD demonstrates auctions and simulated fulfilment. Live payments, production logistics, signed mobile releases and high-traffic capacity validation remain outside the public demo. Follow the [issue tracker](https://github.com/0xMudit/CROWD/issues) for ongoing work.
+CROWD is a public practice beta. Checkout and fulfilment are simulated. A commercial launch still needs live marketplace payments and seller settlement, configured production media scanning, operational review of abuse and listing appeals, approved privacy retention and erasure policies, staging recovery drills, signed mobile builds with device QA, and representative capacity validation. See the [media](https://github.com/0xMudit/CROWD/issues/30), [abuse](https://github.com/0xMudit/CROWD/issues/31), [moderation](https://github.com/0xMudit/CROWD/issues/32), [privacy](https://github.com/0xMudit/CROWD/issues/33) and [deployment recovery](https://github.com/0xMudit/CROWD/issues/35) launch issues and the [operations guide](docs/operations.md).
 
 Built by [Muditya Raghav](https://github.com/0xMudit). Contributions are welcome. Start with the [contributor guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md). Released under the [MIT license](LICENSE).
