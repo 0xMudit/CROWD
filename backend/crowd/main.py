@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from crowd.adjudication import router as listing_router
@@ -36,6 +36,11 @@ from crowd.events import record_event
 from crowd.media import enabled as media_enabled
 from crowd.media import require_approved
 from crowd.media import router as media_router
+from crowd.ml import (
+    assess_listing_risk,
+    score_bidder_risk,
+    suggest_listing_price,
+)
 from crowd.models import (
     Auction,
     AuctionStatus,
@@ -98,6 +103,7 @@ from crowd.schemas import (
     VerificationResendInput,
     WebhookInput,
 )
+from crowd.schemas_ml import ListingTriageInput, PriceSuggestionInput
 from crowd.security import create_access_token, current_user, hash_password, verify_password
 from crowd.seller_kyc import (
     KycProviderError,
@@ -1115,14 +1121,35 @@ def list_auctions(
     ending_before: datetime | None = None,
     page: int = Query(default=1, ge=1, le=1000000),
     page_size: int = Query(default=20, ge=1, le=100),
+    personalized: bool = False,
+    request: Request = None,
     db: Session = Depends(get_db),
 ):
     now = now_utc()
+    auth = request.headers.get("authorization", "") if request else ""
+    user = None
+    if auth.lower().startswith("bearer "):
+        try:
+            from crowd.security import decode_access_token
+            uid = decode_access_token(auth.split(" ", 1)[1])
+            candidate = db.get(User, uid)
+            if candidate and candidate.is_active:
+                user = candidate
+        except Exception:  # noqa: BLE001
+            user = None
     statement = select(Auction).where(
         Auction.visibility == "visible", Auction.status == AuctionStatus.ACTIVE, Auction.start_at <= now, Auction.end_at > now
     )
+    semantic_ids = None
     if q:
-        statement = statement.where(Auction.title.ilike(f"%{q.strip()}%"))
+        q_clean = q.strip()
+        record_event(db, event_type="search", request=request, user_id=(user.id if user else None), query=q_clean, properties={"category": category, "city": city})
+        from crowd.ml import semantic_auction_ids
+        semantic_ids = semantic_auction_ids(db, query=q_clean, limit=200)
+        if semantic_ids:
+            statement = statement.where((Auction.title.ilike(f"%{q_clean}%")) | (Auction.description.ilike(f"%{q_clean}%")) | (Auction.id.in_(semantic_ids)))
+        else:
+            statement = statement.where((Auction.title.ilike(f"%{q_clean}%")) | (Auction.description.ilike(f"%{q_clean}%")))
     if category:
         statement = statement.where(Auction.category == category.strip().lower())
     if city:
@@ -1132,11 +1159,18 @@ def list_auctions(
             raise HTTPException(422, "ending_before must include a timezone")
         statement = statement.where(Auction.end_at <= ending_before)
     total = db.scalar(select(func.count()).select_from(statement.subquery())) or 0
-    auctions = db.scalars(
-        statement.order_by(Auction.end_at.asc(), Auction.id.asc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).all()
+
+    # Personalized ranking uses recent user interactions; falls back to ending soon.
+    ranking = None
+    if personalized and user:
+        from crowd.ml import personalized_scores
+        ranking = personalized_scores(db, user_id=user.id)
+
+    auctions = db.scalars(statement.order_by(Auction.end_at.asc(), Auction.id.asc()).limit(500 if ranking else page_size).offset(0 if ranking else (page - 1) * page_size)).all()
+    if ranking:
+        auctions = sorted(auctions, key=lambda a: (-ranking.get(a.category, 0.0), a.end_at, a.id))
+        start = (page - 1) * page_size
+        auctions = auctions[start:start + page_size]
     items = []
     for a in auctions:
         item = auction_json(a)
@@ -1144,6 +1178,11 @@ def list_auctions(
             db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == a.id)) or 0
         )
         items.append(item)
+    try:
+        record_event(db, event_type="impression", request=request, user_id=(user.id if user else None), query=q, properties={"count": len(items), "category": category, "city": city, "page": page, "personalized": personalized})
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
     return {"items": items, "page": page, "page_size": page_size, "total": total}
 
 
@@ -1161,7 +1200,7 @@ async def auction_event_stream(
 
 
 @app.get("/v1/auctions/{auction_id}", tags=["auctions"])
-def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_auction(auction_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
     auction = db.get(Auction, auction_id)
     if not auction or auction.visibility != "visible" or auction.status == AuctionStatus.DRAFT:
         raise HTTPException(404, "Auction not found")
@@ -1171,6 +1210,17 @@ def get_auction(auction_id: uuid.UUID, db: Session = Depends(get_db)):
     result["bid_count"] = (
         db.scalar(select(func.count()).select_from(Bid).where(Bid.auction_id == auction_id)) or 0
     )
+    # Event tracking is best-effort and privacy-safe.
+    try:
+        auth = request.headers.get("authorization", "")
+        uid = None
+        if auth.lower().startswith("bearer "):
+            from crowd.security import decode_access_token
+            uid = decode_access_token(auth.split(" ", 1)[1])
+        record_event(db, event_type="detail_view", request=request, user_id=uid, auction_id=auction.id, properties={"category": auction.category, "city": auction.city})
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
     return result
 
 
@@ -1200,32 +1250,32 @@ def bid_history(auction_id: uuid.UUID, db: Session = Depends(get_db)):
 def submit_bid(
     auction_id: uuid.UUID,
     data: BidInput,
+    request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
     result = place_bid(db, user, auction_id, data.amount_paise, idempotency_key or "")
-    if not result.get("replayed"):
-        try:
-            record_event(db, event_type="bid", user_id=user.id, auction_id=auction_id, commit=True)
-        except SQLAlchemyError:
-            db.rollback()
-            logging.getLogger(__name__).warning("Optional bid signal unavailable")
+    try:
+        record_event(db, event_type="bid", request=request, user_id=user.id, auction_id=auction_id, properties={"amount_paise": data.amount_paise, "replayed": bool(result.get("replayed"))}, commit=True)
+    except Exception:  # noqa: BLE001
+        db.rollback()
     return result
 
 
 @app.put("/v1/auctions/{auction_id}/watchlist", tags=["watchlist"])
 def add_watch(
-    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+    auction_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
-    if not db.scalar(select(Auction.id).where(Auction.id == auction_id, Auction.visibility == "visible", Auction.status != AuctionStatus.DRAFT)):
+    auction = db.scalar(select(Auction).where(Auction.id == auction_id, Auction.visibility == "visible", Auction.status != AuctionStatus.DRAFT))
+    if not auction:
         raise HTTPException(404, "Auction not found")
     watch = db.get(Watchlist, (user.id, auction_id))
     if not watch:
         db.add(Watchlist(user_id=user.id, auction_id=auction_id))
         try:
             db.flush()
-            record_event(db, event_type="watch_add", user_id=user.id, auction_id=auction_id)
+            record_event(db, event_type="watch_add", request=request, user_id=user.id, auction_id=auction_id, properties={"category": auction.category})
             db.commit()
         except IntegrityError:
             db.rollback()  # Concurrent duplicate add is the same desired state.
@@ -1234,12 +1284,12 @@ def add_watch(
 
 @app.delete("/v1/auctions/{auction_id}/watchlist", tags=["watchlist"])
 def remove_watch(
-    auction_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)
+    auction_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     watch = db.get(Watchlist, (user.id, auction_id))
     if watch:
         db.delete(watch)
-        record_event(db, event_type="watch_remove", user_id=user.id, auction_id=auction_id)
+        record_event(db, event_type="watch_remove", request=request, user_id=user.id, auction_id=auction_id)
         db.commit()
     return {"auction_id": str(auction_id), "watching": False}
 
@@ -2633,3 +2683,110 @@ def categories():
             "watches",
         ]
     }
+
+
+@app.post("/v1/ml/price-suggestion", tags=["ml"])
+def ml_price_suggestion(
+    data: PriceSuggestionInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if not user.is_seller_verified:
+        raise HTTPException(403, "Complete seller verification before using seller tools")
+    from crowd.cache import cache_get_json, cache_set_json
+
+    cache_key = "ml:price:" + hashlib.sha256(
+        json.dumps(data.model_dump(), sort_keys=True, default=str).encode()
+    ).hexdigest()
+    cached = cache_get_json(cache_key)
+    if cached:
+        return {**cached, "cached": True}
+    suggestion = suggest_listing_price(
+        db,
+        category=data.category,
+        condition=data.condition,
+        city=data.city,
+        starting_price_paise=data.starting_price_paise,
+        shipping_paise=data.shipping_paise,
+    )
+    result = {
+        "suggested_start_paise": suggestion.suggested_start_paise,
+        "suggested_reserve_paise": suggestion.suggested_reserve_paise,
+        "expected_final_low_paise": suggestion.expected_final_low_paise,
+        "expected_final_high_paise": suggestion.expected_final_high_paise,
+        "confidence": suggestion.confidence,
+        "comparable_count": suggestion.comparable_count,
+        "rationale": suggestion.rationale,
+        "disclaimer": "Advisory estimate based on historical marketplace data; not a guarantee.",
+        "cached": False,
+    }
+    cache_set_json(cache_key, result)
+    return result
+
+
+@app.post("/v1/ml/listing-triage", tags=["ml"])
+def ml_listing_triage(
+    data: ListingTriageInput,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if not user.is_seller_verified:
+        raise HTTPException(403, "Complete seller verification before using seller tools")
+    from crowd.cache import cache_get_json, cache_set_json
+
+    cache_key = "ml:triage:" + hashlib.sha256(
+        json.dumps(data.model_dump(), sort_keys=True, default=str).encode()
+    ).hexdigest()
+    cached = cache_get_json(cache_key)
+    if cached:
+        return {**cached, "cached": True}
+    result = assess_listing_risk(
+        title=data.title,
+        description=data.description,
+        category=data.category,
+        image_count=data.image_count,
+    )
+    # Also expose category suggestion at top level for easy UI use.
+    result["suggested_category"] = result["category_suggestion"]["suggested_category"]
+    # Sell-through / listing quality score (advisory).
+    from crowd.ml import score_listing_quality
+    duration_hours = None
+    if data.start_at and data.end_at:
+        duration_hours = max(1, int((data.end_at - data.start_at).total_seconds() / 3600))
+    result["quality"] = score_listing_quality(
+        db,
+        category=data.category,
+        condition=data.condition or "good",
+        city=data.city,
+        title=data.title,
+        description=data.description,
+        image_count=data.image_count,
+        starting_price_paise=data.starting_price_paise or 100000,
+        shipping_paise=data.shipping_paise or 0,
+        reserve_price_paise=data.reserve_price_paise,
+        duration_hours=duration_hours or 72,
+        seller_id=user.id,
+    )
+    result["disclaimer"] = "Advisory triage only; moderators and platform rules make final decisions."
+    result["cached"] = False
+    cache_set_json(cache_key, result)
+    return result
+
+
+@app.get("/v1/moderation/bid-risk/{auction_id}/{user_id}", tags=["ml", "moderation"])
+def ml_bid_risk(
+    auction_id: uuid.UUID,
+    user_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    require_moderator(user)
+    target = db.get(User, user_id)
+    auction = db.get(Auction, auction_id)
+    if not target or not auction:
+        raise HTTPException(404, "User or auction not found")
+    result = score_bidder_risk(db, user=target, auction=auction)
+    result["user_id"] = str(user_id)
+    result["auction_id"] = str(auction_id)
+    result["disclaimer"] = "Advisory risk score only; do not block legitimate bids automatically without review."
+    return result

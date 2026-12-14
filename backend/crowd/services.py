@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from crowd.models import (
     Auction,
     AuctionStatus,
+    AuditLog,
     Bid,
     IdempotencyRecord,
     Order,
@@ -211,8 +212,62 @@ def close_due_auctions(db: Session, limit: int = 100) -> int:
             )
             db.add(order)
             db.add(OrderClaim(order_id=order.id, user_id=order.buyer_id))
+            try:
+                from crowd.ml import score_payment_completion_risk
+                risk = score_payment_completion_risk(db, buyer_id=order.buyer_id, order_total_paise=order.total_paise)
+                if risk["risk_level"] in {"medium", "high"}:
+                    db.add(AuditLog(actor_id=order.buyer_id, action="risk.payment_completion", entity_type="order", entity_id=order.id, metadata_json={"score": risk["risk_score"], "reasons": risk["reasons"][:5]}))
+            except Exception:  # noqa: BLE001,S110 - advisory only
+                pass
     db.commit()
     return len(auctions)
+
+
+def queue_payment_reminders(db: Session, limit: int = 100) -> int:
+    """Queue deterministic payment reminders for awaiting-payment orders.
+
+    Uses outbox event IDs so reminders are idempotent across worker retries.
+    Risk scoring is advisory and only affects reminder timing.
+    """
+    now = now_utc()
+    orders = db.scalars(
+        select(Order)
+        .where(Order.status == OrderStatus.AWAITING_PAYMENT, Order.payment_deadline > now)
+        .order_by(Order.payment_deadline.asc())
+        .limit(limit)
+    ).all()
+    created = 0
+    for order in orders:
+        remaining = order.payment_deadline - now
+        # Default reminder at 6h remaining; high-risk gets earlier reminder at 24h.
+        reminder_kind = None
+        if remaining <= timedelta(hours=6):
+            reminder_kind = "6h"
+        elif remaining <= timedelta(hours=24):
+            try:
+                from crowd.ml import score_payment_completion_risk
+                risk = score_payment_completion_risk(db, buyer_id=order.buyer_id, order_total_paise=order.total_paise)
+            except Exception:  # noqa: BLE001 - advisory only
+                risk = {"risk_level": "low"}
+            if risk.get("risk_level") == "high":
+                reminder_kind = "24h"
+        if not reminder_kind:
+            continue
+        event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"crowd:payment-reminder:{order.id}:{reminder_kind}:{order.payment_deadline.isoformat()}")
+        result = db.scalar(
+            insert(OutboxEvent)
+            .values(
+                id=event_id,
+                topic="order.payment_reminder",
+                aggregate_id=order.id,
+                payload={"order_id": str(order.id), "buyer_id": str(order.buyer_id), "reminder": reminder_kind},
+            )
+            .on_conflict_do_nothing(index_elements=["id"])
+            .returning(OutboxEvent.id)
+        )
+        created += result is not None
+    db.commit()
+    return created
 
 
 def expire_unpaid_orders(db: Session, limit: int = 100) -> int:

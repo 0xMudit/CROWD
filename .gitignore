@@ -22,3 +22,8 @@ performance/results/
 .beta-studio
 web/dist-practice/
 .env.practice
+.env.*
+!.env.example
+*.log
+.vercel/
+CROWD-vercel-demo-source.zip

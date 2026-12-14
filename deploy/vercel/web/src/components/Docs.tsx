@@ -1,0 +1,115 @@
+import { ScreenTour } from './Portfolio'
+import {useState,useEffect} from 'react'
+import {Users,MessageCircle, ArrowRight, BookOpen, Gavel, Store, Search, Layers, UserRound, ShieldCheck, Sparkles, Package, CircleHelp, ChevronRight} from 'lucide-react'
+import Footer from './Footer'
+import './docs.css'
+
+const topics=[
+ ['start','Project tour',BookOpen,'Explore the React marketplace and React Native app. Follow a bid from FastAPI to PostgreSQL, then try the practice auction yourself.','Browse auctions','/',[
+  ['Choose a role','Open Sign in. Choose Buyer demo to try bidding, Seller demo to list an item, or Admin demo for a read-only view of activity and model results. You can browse without signing in.'],
+  ['Try it in two tabs','Open separate browser profiles for a seller and a buyer. Publish a sample listing as the seller. Copy its link and open it as the buyer. Place a practice bid and check the seller’s listings.'],
+  ['What is simulated?','Bids change the shared leaderboard and create practice orders. Member listings and photos are public, but all sales are simulated. No money, tokens or goods change hands.']
+ ]],
+ ['account','Accounts & wallets',UserRound,'Return to your bids, listings, messages and orders.','Open my account','/account',[
+  ['Create a wallet account','Choose Sign in, then MetaMask for Ethereum or Phantom for Solana. Approve the account connection and sign the CROWD message within five minutes. The first signature creates a buyer account. Use the same address to return.'],
+  ['Keep a demo account','Buyer and seller demos last three hours. Before switching, open Account → Account settings → Return key and generate a private return code for this demo only. Use the return option in Sign in to resume. A new return key replaces the old one.'],
+  ['Switch or sign out','Open Account settings to switch accounts or sign out of this tab. Wallet and demo accounts are separate. Switching accounts does not transfer listings.']
+ ]],
+ ['search','Search & save',Search,'Find the right items and come back to them.','Browse up to ₹2,000','/?max=2000',[
+  ['Narrow the results','Search by title or pick a category. Open Filters for city, condition, end time and prices in rupees. Select Done. Sort by price, newest or ending soonest. Clear all restores the full list.'],
+  ['Keep the whole search','Choose Save search on a filtered page. Find it again under Account → Saved searches. The search opens fresh results and keeps the sort order. Up to 12 searches are stored in this browser profile, even after sign-out. Remove them on shared devices.'],
+  ['Save or share one item','Tap the heart to add an auction to Saved. In View & bid, use Copy link or the device share menu when available. The link opens that auction directly.'],
+  ['Search by photo','Sign in as a buyer or seller and open Filters → Find by photo. Choose a still JPEG, PNG or WebP up to 2 MB. The service compares colours and shapes in memory. It cannot verify authenticity.']
+ ]],
+ ['bidding','Bidding rules',Gavel,'Check the current price, time left and minimum before bidding.','Find an auction','/?ending=1h',[
+  ['Place your bid','Select View & bid. Check the seller profile and condition. Sign in, choose Use minimum or enter a higher amount in rupees, then press Place bid. You cannot bid on your own item.'],
+  ['How much do I bid?','The first bid may equal the starting price. After that the minimum rises with the current bid. The calculator below shows the next minimum for an example. Always check the live price before submitting.'],
+  ['What if another bidder is faster?','The server processes competing bids in order. If your amount is too low, check the new minimum. An accepted bid in the final two minutes adds two minutes, up to three extensions.'],
+  ['Check the result','Open My bids to check your position. The highest eligible bidder wins when time runs out and the reserve, if any, is met. An unmet reserve means no sale.']
+ ]],
+ ['profiles','Seller profiles',Users,'Check a seller’s auctions and reputation before bidding.','Browse auctions','/',[
+  ['Visit a storefront','Open an item, then select the seller’s name. Browse Listings and Ended, or search by product title. Drafts, cancelled and hidden items stay off the storefront.'],
+  ['Follow and chat','Sign in as a buyer, choose Follow and find the seller again under Account → Sellers you follow. Choose Following to unfollow. Chat with seller opens a private conversation independent of an item. Practice Studio uses automatic demo replies.'],
+  ['Ratings and reviews','Complete a simulated purchase and go to Account → Orders. Rate your seller once per order and optionally leave a public comment. Do not share contact information. The average includes only published reviews from completed practice orders.']
+ ]],
+ ['messages','Messages',MessageCircle,'Ask about an auction without sharing personal contact details.','Open messages','/messages',[
+  ['Start a chat','Open a member’s product page from the photo, title or View & bid. Choose Chat with seller below the seller’s name. Sign in and send your question. Each buyer has a separate conversation for that auction. For general questions, choose Chat with seller on a member’s profile. Practice Studio listings have Demo chat instead. They give automated answers about the minimum bid, condition and delivery.'],
+  ['Reply and revisit','Open Chat to see new replies. The inbox refreshes every ten seconds and an open conversation checks for replies every six seconds. Keep a return key for a demo account before signing out.'],
+  ['Stay safe','Messages are stored on the service. Do not share addresses, contact information, payment details or secrets. Block stops messages between both accounts. Report records a concern for review. The beta has no live moderation team.']
+ ]],
+ ['orders','Wins & checkout',Package,'Follow a winning bid through the practice checkout.','Go to account','/account',[
+  ['Find a win','Open Account → Orders after bidding closes. If a just-ended auction is missing, reopen Orders to refresh settlement. A pending order has a 48-hour checkout window.'],
+  ['Complete a practice order','Open checkout, review the rupee breakdown and select Simulate payment. No card, address, wallet transaction or delivery is required.']
+ ]],
+ ['selling','Selling & listings',Store,'Publish your first practice auction and manage it.','Start selling','/account#sell',[
+  ['Enable selling','Choose Sell and sign in. Buyers can choose Become a seller → Enable seller tools. You keep your existing bids and can still buy.'],
+  ['List your product','Open New auction → My product. Add the title, category, city and description. Choose one to three JPEG, PNG or WebP photos up to 8 MB each. Set the cover. Photos are compressed and become public when you publish. Only share content you own.'],
+  ['Set the terms','Alternatively, choose Use a sample to try a catalog item. Set the condition, a starting price of ₹200 to ₹75,000 in whole rupees and a duration of 3, 15 or 60 minutes.'],
+  ['Review and publish','Check the preview, select Review auction and confirm with Publish practice auction. Each seller can publish three listings per hour. Other practice users can now bid.'],
+  ['Edit, cancel or relist','In My listings, use Edit price or Cancel before the first bid. Once bidding starts the terms are locked. Relist copies an ended or cancelled item for you to review as a new auction.']
+ ]],
+ ['learning','Search & ML',Sparkles,'Use optional recommendations and understand model limits.','See model architecture','/architecture',[
+  ['Smart search','Try ghadi under ₹5000 with Smart search. A small dictionary maps terms across Hindi, Hinglish and English. Photo matches and similar auctions are suggestions.'],
+  ['Personalised recommendations','Below the catalog, expand Personalised recommendations. Personalize picks learns from views, saves and bids in this tab. Turn off & clear resets it. Enable account picks separately to use recent activity on other devices. Turn off & delete history removes the stored recommendation signals.'],
+  ['Seller estimates','Estimate closing price uses a regression trained on synthetic sales. Its estimate can be wrong. Only accepted bids determine the result.'],
+  ['Admin report','The read-only Admin demo shows aggregate experiments, model accuracy and unusual bidding patterns. Review signals do not automatically punish bidders.']
+ ]],
+ ['safety','Privacy & safety',ShieldCheck,'Keep demo access and wallet sign-in separate.','Manage my account','/account',[
+  ['Protect your wallet','Check the site address and read the sign-in message. CROWD never asks for a seed phrase, a wallet private key, an approval to spend tokens or a transfer. Cancel an unexpected prompt.'],
+  ['What stays where?','The service stores wallet account identifiers, listings, photos, messages, auction activity and orders. Cancelling a listing does not delete its stored photos. This tab holds your sign-in session. Saved searches are local to the browser. Never enter private data into search fields.'],
+  ['Keep your demo key private','Anyone holding your CROWD return key can reopen your demo account. Replace it from Account settings if it was shared. It is unrelated to your crypto wallet.']
+ ]],
+ ['developers','Developer guide',Layers,'Trace a request from the interface to storage.','Explore architecture','/architecture',[
+  ['Web application','React and TypeScript render the marketplace, account and help pages. Vite builds static assets. Vercel serves these and routes API requests to FastAPI.'],
+  ['Read the public catalog','GET /v1/auctions returns paginated results. Try the example below. Filter prices use whole rupees. API fields ending in _paise use hundredths of a rupee.'],
+  ['Bid consistency','An authenticated bid has a unique retry key. A PostgreSQL transaction locks the auction row, checks eligibility and the current minimum, then updates the leader. A retry with the same key avoids a duplicate bid.'],
+  ['Runtime boundaries','Supabase hosts the practice PostgreSQL schema. The API restricts available routes and checks ownership. Catalog and order requests help settle ended lots. The public practice deployment does not process real payments.']
+ ]],
+ ['faq','Troubleshooting',CircleHelp,'Quick answers to common questions.','Visit the marketplace','/',[
+  ['My wallet is missing','Use a browser with a compatible extension or open the site in the wallet’s browser. If the message expires, start sign-in again. You can also choose a demo.'],
+  ['No results appeared','Clear all filters or broaden the price and time range. Only currently available auctions appear. A saved search can have different results each visit.'],
+  ['I cannot change a listing','Confirm you are the owner and the auction is active without bids. Refresh My listings. If the auction ended, choose Relist.'],
+  ['My demo looks empty','Starting a new demo creates a different account. Resume with your saved return key or use the same wallet address as before.']
+ ]]
+] as const
+
+function Calculator(){
+ const [amount,set]=useState('3200')
+ const n=Number(amount),step=n<10000?100:n<100000?500:n<1000000?1000:5000
+ return <section className="example"><h3>Try a bid amount</h3><p>This example never submits a bid.</p>
+ <label>Current bid in whole rupees<input type="number" min="1" value={amount} onChange={e=>set(e.target.value)}/></label>
+ <output aria-live="polite">{!Number.isSafeInteger(n)||n<1?'Enter a positive whole amount':n+step>20000000?'Above the bid limit':'Next minimum ₹'+(n+step).toLocaleString('en-IN')+'  (+₹'+step.toLocaleString('en-IN')+')'}</output></section>
+}
+
+export default function Docs(){
+ const [hash,choose]=useState(location.hash.slice(1)),[query,search]=useState('')
+ const topic=topics.find(t=>t[0]===hash)??topics[0]
+ const [id,title,Icon,lead,action,url,sections]=topic
+ const term=query.trim().toLowerCase()
+ const matches=topics.filter(t=>[t[1],t[3],...t[6].flat()].join(' ').toLowerCase().includes(term))
+ useEffect(()=>{
+   const change=()=>{choose(location.hash.slice(1));search('');window.scrollTo({top:0,behavior:'instant'})}
+   window.addEventListener('hashchange',change)
+   return ()=>window.removeEventListener('hashchange',change)
+ },[])
+ useEffect(()=>{document.title=title+' · CROWD Docs'},[title])
+ return <><div className="manual">
+ <header><a href="/" className="wordmark"><img src="/favicon.svg" alt=""/>CROWD</a><b>Docs</b><a href="/">Marketplace <ArrowRight size={16}/></a></header>
+ <main>
+ <aside><label><Search size={17}/><input type="search" placeholder="Search the guides" aria-label="Search guides" value={query} onChange={e=>search(e.target.value)}/></label>
+ <select aria-label="Guide topic" value={id} onChange={e=>{search('');location.hash=e.target.value}}>{topics.map(([k,name])=><option key={k} value={k}>{name}</option>)}</select>
+ <nav aria-label="Guide topics">{topics.map(([k,name,Symbol])=><a key={k} href={'#'+k} onClick={()=>search('')} aria-current={id===k&&!term?'page':undefined}><Symbol size={18}/>{name}</a>)}</nav></aside>
+ {term?<article><h1>Search results</h1><p role="status">{matches.length?matches.length+' matching guides':'No guides found. Try “bid”, “wallet” or “seller”.'}</p>
+ {matches.map(([k,name,,summary])=><a className="result" key={k} href={'#'+k} onClick={()=>search('')}><h2>{name}</h2>{summary}</a>)}
+ <button onClick={()=>search('')}>Clear search</button></article>:
+ <article><div className="guide-intro"><small><Icon size={19}/> CROWD GUIDE</small><h1>{title}</h1><p>{lead}</p>
+ <a href={url}>{action}<ArrowRight size={17}/></a></div>
+ {id==='start'&&<ScreenTour/>}
+ {id==='start'&&<div className="guide-jump">{topics.filter(t=>['search','bidding','selling'].includes(t[0])).map(([k,name,Symbol])=><a href={'#'+k} key={k}><Symbol/>{name}<ChevronRight size={15}/></a>)}</div>}
+ {sections.map(([heading,copy],i)=><section key={heading}><h2>{heading}</h2><p>{copy}</p>
+ {id==='bidding'&&i===1&&<Calculator/>}
+ {id==='developers'&&i===1&&<a href="/v1/auctions?max_price=2000&sort=price_asc&page_size=5" target="_blank" rel="noreferrer">Open example JSON ↗</a>}</section>)}
+ <div className="trail">{topics.map(([k,name],i)=>Math.abs(i-topics.indexOf(topic))===1&&<a key={k} href={'#'+k}>{i<topics.indexOf(topic)?'← '+name:name+' →'}</a>)}</div>
+ </article>}
+ </main></div><Footer/></>
+}

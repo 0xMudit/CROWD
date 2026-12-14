@@ -17,6 +17,13 @@ import { Plus, Heart } from 'lucide-react';
 type ConnectionState = 'checking' | 'online' | 'offline';
 type AuthMode = 'login' | 'register';
 type AuthStage = 'credentials' | 'verify';
+type Page = 'market' | 'buyer' | 'seller';
+
+function pageFromPath(pathname: string): Page {
+  if (pathname.startsWith('/seller')) return 'seller';
+  if (pathname.startsWith('/account')) return 'buyer';
+  return 'market';
+}
 
 function Icon({ name, size = 20 }: { name: 'search' | 'arrow' | 'spark' | 'menu' | 'close'; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
@@ -186,11 +193,10 @@ function App() {
   const [categories, setCategories] = useState<string[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [activityOpen, setActivityOpen] = useState(false);
-  const [activityAfterLogin, setActivityAfterLogin] = useState(false);
+  const [page, setPage] = useState<Page>(() => pageFromPath(window.location.pathname));
+  const [afterLoginPage, setAfterLoginPage] = useState<Page | null>(null);
   const [sellerWizardOpen, setSellerWizardOpen] = useState(false);
   const [sellerWizardAfterLogin, setSellerWizardAfterLogin] = useState(false);
-  const [sellerDashboardOpen, setSellerDashboardOpen] = useState(false);
   const [checkoutOrderId, setCheckoutOrderId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<import('./lib/api').Auction | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -205,9 +211,22 @@ function App() {
     return () => { active = false; };
   }, []);
 
+  function navigate(next: Page) {
+    const path = next === 'buyer' ? '/account' : next === 'seller' ? '/seller' : '/';
+    if (window.location.pathname !== path) window.history.pushState(null, '', path + window.location.search + window.location.hash);
+    setPage(next);
+    setMobileMenuOpen(false);
+  }
+
+  useEffect(() => {
+    const onPop = () => setPage(pageFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   function openActivity() {
-    if (!user) { setActivityAfterLogin(true); setAuthOpen(true); }
-    else setActivityOpen(true);
+    if (!user) { setAfterLoginPage('buyer'); setAuthOpen(true); }
+    else navigate('buyer');
   }
 
   function openSellerWizard() {
@@ -218,15 +237,16 @@ function App() {
   function openActivityAuction(id: string) {
     const params = new URLSearchParams(window.location.search);
     params.set('auction', id);
-    window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+    window.history.pushState(null, '', `/?${params.toString()}${window.location.hash}`);
+    setPage('market');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    setActivityOpen(false);
   }
 
   useEffect(() => {
     const expired = () => {
       setUser(null); setCheckoutOrderId(null); setEditingDraft(null);
-      setActivityOpen(false); setSellerDashboardOpen(false); setSellerWizardOpen(false);
+      setSellerWizardOpen(false);
+      navigate('market');
       setAuthOpen(true);
     };
     window.addEventListener('crowd:auth-expired', expired);
@@ -240,19 +260,28 @@ function App() {
         <a className="brand" href="#top" aria-label="CROWD home"><span className="brand-mark"><img src="/logo.webp" alt="" /></span><span className="brand-word">CROWD<span className="brand-dot">.</span><small>THE GOOD STUFF GOES AROUND</small></span></a>
         <Button variant="ghost" className="mobile-menu-button icon-button" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}><Icon name={mobileMenuOpen ? 'close' : 'menu'} /></Button>
         <nav className={`main-nav ${mobileMenuOpen ? 'nav-open' : ''}`} aria-label="Main navigation">
-          <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Discover</a>
-          <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
-
+          <a className={page === 'market' ? 'nav-active' : ''} href="/" onClick={(e) => { e.preventDefault(); navigate('market'); }}>Discover</a>
+          <a href="/#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
+          <a className={page === 'buyer' ? 'nav-active' : ''} href="/account" onClick={(e) => { e.preventDefault(); openActivity(); }}>My account</a>
+          {!publicPractice && <a className={page === 'seller' ? 'nav-active' : ''} href="/seller" onClick={(e) => { e.preventDefault(); if (!user) { setAfterLoginPage('seller'); setAuthOpen(true); } else navigate('seller'); }}>Seller studio</a>}
         </nav>
         <div className="header-actions">
-          <Button variant="ghost" className="watch-button" onClick={openActivity} aria-label="Open your watchlist"><Heart size={18} /><span>Watchlist</span></Button>
-          {!publicPractice && user && <Button variant="ghost" className="seller-dashboard-trigger" onClick={() => setSellerDashboardOpen(true)}>Seller studio</Button>}
-          {user ? <Button variant="ghost" className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></Button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>{publicPractice ? 'Join beta' : 'Sign in'} <Icon name="arrow" size={16} /></Button>}
+          <Button variant="ghost" className="watch-button" onClick={openActivity} aria-label="Open your account"><Heart size={18} /><span>{user ? 'My account' : 'Watchlist'}</span></Button>
+          {!publicPractice && user && <Button variant="ghost" className="seller-dashboard-trigger" onClick={() => navigate('seller')}>Seller studio</Button>}
+          {user ? <Button variant="ghost" className="profile-pill" onClick={() => { setAccessToken(null); setUser(null); navigate('market'); }} title="Sign out"><span>{user.display_name.slice(0, 1).toUpperCase()}</span><b>{user.display_name.split(' ')[0]}</b></Button> : <Button variant="outline" className="button button-dark sign-in" onClick={() => setAuthOpen(true)}>{publicPractice ? 'Join beta' : 'Sign in'} <Icon name="arrow" size={16} /></Button>}
           {!publicPractice && <Button className="button button-lime market-sell" onClick={openSellerWizard}><Plus /> Sell</Button>}
         </div>
       </header>
 
       <main id="top">
+        {page === 'buyer' ? (
+          <BuyerActivity variant="page" isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => navigate('market')} onOpenAuction={openActivityAuction} onCheckout={(orderId) => { setCheckoutOrderId(orderId); }} />
+        ) : page === 'seller' && user ? (
+          <SellerDashboard variant="page" sellerId={user.id} onClose={() => navigate('market')} onEditDraft={(draft) => { setEditingDraft(draft); setSellerWizardOpen(true); }} onCreateListing={() => { setEditingDraft(null); setSellerWizardOpen(true); }} />
+        ) : page === 'seller' && !user ? (
+          <section className="account-page"><div className="account-page-card"><p>Please sign in to view your seller studio.</p><Button className="button button-dark" onClick={() => { setAfterLoginPage('seller'); setAuthOpen(true); }}>Sign in</Button></div></section>
+        ) : (
+        <>
         <div id="discover">
           <h1 className="sr-only">CROWD live auctions in India</h1>
           {connection === 'offline' && <p role="alert">Unable to connect. Refresh to reconnect to the marketplace.</p>}
@@ -264,14 +293,14 @@ function App() {
           <div><h2>How auctions work</h2><p>Save an item or bid in rupees. Late bids can extend the timer. If you win, open Orders in your watchlist to check out {publicPractice ? 'before your guest session ends.' : 'within 48 hours.'}</p></div>
           {publicPractice ? <Button className="button" onClick={openActivity}>My activity</Button> : <Button className="button button-dark" onClick={openSellerWizard}>List an item <Icon name="arrow" /></Button>}
         </section>
+        </>
+        )}
       </main>
 
       <footer className="site-footer"><a className="footer-brand" href="#top">CROWD<span>.</span></a><p>Good things go around.</p><div><a href="https://github.com/0xMudit/CROWD" target="_blank" rel="noreferrer">Built in the open ↗</a><span>© CROWD 2026</span></div></footer>
-      <nav className="mobile-tabbar" aria-label="Quick navigation"><a className="tab-active" href="#discover"><span>⌂</span>Explore</a><Button variant="ghost" onClick={openActivity}><span>♡</span>Saved</Button>{publicPractice ? <a href="#how-it-works"><span>?</span>Guide</a> : <><Button variant="ghost" onClick={openSellerWizard}><span>＋</span>Sell</Button><Button variant="ghost" onClick={() => user ? setSellerDashboardOpen(true) : setAuthOpen(true)}><span>○</span>{user ? 'Studio' : 'Sign in'}</Button></>}</nav>
-      {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (activityAfterLogin) setActivityOpen(true); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setActivityAfterLogin(false); setSellerWizardAfterLogin(false); }} />}
-      {activityOpen && <BuyerActivity isAuthenticated={Boolean(user)} onSignIn={() => setAuthOpen(true)} onClose={() => setActivityOpen(false)} onOpenAuction={openActivityAuction} onCheckout={(orderId) => { setActivityOpen(false); setCheckoutOrderId(orderId); }} />}
+            <nav className="mobile-tabbar" aria-label="Quick navigation"><Button variant="ghost" className={page==='market'?'tab-active':''} onClick={() => navigate('market')}><span>?</span>Explore</Button><Button variant="ghost" className={page==='buyer'?'tab-active':''} onClick={openActivity}><span>?</span>Account</Button>{publicPractice ? <a href="#how-it-works"><span>?</span>Guide</a> : <><Button variant="ghost" onClick={openSellerWizard}><span>?</span>Sell</Button><Button variant="ghost" className={page==='seller'?'tab-active':''} onClick={() => user ? navigate('seller') : setAuthOpen(true)}><span>?</span>{user ? 'Studio' : 'Sign in'}</Button></>}</nav>
+      {authOpen && <AuthDialog onClose={() => { setAuthOpen(false); setAfterLoginPage(null); setSellerWizardAfterLogin(false); }} onLogin={(nextUser) => { setUser(nextUser); setAuthOpen(false); if (afterLoginPage) navigate(afterLoginPage); if (sellerWizardAfterLogin) setSellerWizardOpen(true); setAfterLoginPage(null); setSellerWizardAfterLogin(false); }} />}
       {checkoutOrderId && <CheckoutSummary orderId={checkoutOrderId} onClose={() => setCheckoutOrderId(null)} />}
-      {sellerDashboardOpen && user && <SellerDashboard sellerId={user.id} onClose={() => setSellerDashboardOpen(false)} onEditDraft={(draft) => { setEditingDraft(draft); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} onCreateListing={() => { setEditingDraft(null); setSellerDashboardOpen(false); setSellerWizardOpen(true); }} />}
       {sellerWizardOpen && user && <SellerListingWizard uploadsEnabled={user.uploads_enabled} ownerId={user.id} categories={categories} isSellerVerified={user.is_seller_verified} sellerKycMode={user.seller_kyc_mode} existingDraft={editingDraft} onClose={() => { setSellerWizardOpen(false); setEditingDraft(null); }} />}
     </div>
   );

@@ -19,6 +19,7 @@ from crowd.models import (
     Order,
     PushDevice,
     User,
+    UserEvent,
     Watchlist,
     now_utc,
 )
@@ -37,6 +38,11 @@ EVENT_COPY = {
         "orders",
         "An order payment window ended",
         "An order's payment window has ended.",
+    ),
+    "payment_reminder": (
+        "orders",
+        "Complete your payment",
+        "Your order is awaiting payment. Please complete checkout before the deadline.",
     ),
     "paid_buyer": ("orders", "Payment received", "Your order payment was confirmed."),
     "paid_seller": ("orders", "Order payment received", "A buyer's order payment was confirmed."),
@@ -103,7 +109,31 @@ def _recipients(
         users = set(db.scalars(select(Watchlist.user_id).where(Watchlist.auction_id == auction_id)))
         users.update(db.scalars(select(Bid.bidder_id).where(Bid.auction_id == auction_id)))
         users.discard(auction.seller_id)
-        return [(user_id, "ending_soon") for user_id in users]
+        now = now_utc()
+        recipients = []
+        for user_id in users:
+            bid_on_auction = db.scalar(select(Bid.id).where(Bid.auction_id == auction_id, Bid.bidder_id == user_id).limit(1)) is not None
+            watched = db.get(Watchlist, (user_id, auction_id)) is not None
+            recent_auction_event = db.scalar(
+                select(UserEvent.id).where(
+                    UserEvent.user_id == user_id,
+                    UserEvent.auction_id == auction_id,
+                    UserEvent.event_type.in_(["detail_view", "click", "watch_add", "bid", "search"]),
+                    UserEvent.created_at >= now - timedelta(days=7),
+                ).limit(1)
+            ) is not None
+            recent_platform = db.scalar(
+                select(UserEvent.id).where(
+                    UserEvent.user_id == user_id,
+                    UserEvent.event_type.in_(["bid", "watch_add", "detail_view", "click"]),
+                    UserEvent.created_at >= now - timedelta(days=14),
+                ).limit(1)
+            ) is not None
+            # Intent-aware policy: keep users who bid/watched this auction or showed recent intent.
+            # Suppress stale/no-intent nudges to reduce notification fatigue.
+            if bid_on_auction or (watched and (recent_auction_event or recent_platform)) or recent_auction_event:
+                recipients.append((user_id, "ending_soon"))
+        return recipients
     if topic == "order.offered_to_next_bidder":
         buyer_id = _uuid(payload.get("buyer_id"))
         return [(buyer_id, "offer")] if buyer_id else []
@@ -114,6 +144,8 @@ def _recipients(
             return []
         if topic == "order.payment_expired":
             return [(order.buyer_id, "payment_expired")]
+        if topic == "order.payment_reminder":
+            return [(order.buyer_id, "payment_reminder")]
         if topic == "order.paid":
             return [(order.buyer_id, "paid_buyer"), (order.seller_id, "paid_seller")]
         if topic == "order.shipped":

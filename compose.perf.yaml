@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: crowd_perf
       POSTGRES_PASSWORD: crowd_perf_only_local
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - crowd-perf-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -26,9 +26,11 @@ services:
       PAYMENT_WEBHOOK_SECRET: crowd_perf_payment_secret_only_for_local_tests
       SETTLEMENT_WORKER_ENABLED: "false"
       OUTBOX_PUBLISHER_ENABLED: "false"
+      # All synthetic bidders share one loopback IP. Only the isolated stack uses this limit.
+      BIDS_PER_MINUTE: "5000"
       CORS_ORIGINS: http://localhost:3000
     ports:
-      - "18000:8000"
+      - "127.0.0.1:18000:8000"
     depends_on:
       perf-postgres:
         condition: service_healthy
