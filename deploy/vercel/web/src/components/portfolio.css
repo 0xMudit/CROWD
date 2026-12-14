@@ -1,34 +1,11 @@
-.showcase {
-  width: min(92%, 1440px); margin: 22px auto 8px;
-  padding: clamp(20px, 2.4vw, 38px); display: grid; gap: 4%;
-  grid-template-columns: 1.32fr 1fr; align-items: center; color: #f6f8ff;
-  border: 1px solid #2e4364; border-radius: 20px;
-  background: radial-gradient(ellipse at 90% 0%, #264f9b70, transparent 64%),
-    linear-gradient(105deg,#121e34 30%,transparent),
-    radial-gradient(#638dce40 1px,transparent 1px) 0 0/16px 16px,#101b30;
-}
-.showcase .folio-label, .folio-actions, .folio-actions a, .showcase button,
-.trace-foot, .trace-foot div, .tour-links, .tour-links a, .screen-picker { display:flex; align-items:center; gap:8px }
-.showcase .folio-label { color:#a5c6ff; font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.14em }
-.folio-label i { width:7px; height:7px; border-radius:50%; background:#72e0b3; box-shadow:0 0 0 4px #72e0b31a }
-.showcase h1 { font-size:clamp(32px,3.8vw,58px); font-weight:800; line-height:1.1; letter-spacing:-.055em; margin:12px 0 }
-.showcase h1 em { color:#ffcf70; font-style:normal }
-.showcase p { color:#bccde6; font-size:15px; line-height:1.55; margin:0; max-width:60ch }
-.folio-actions, .screen-picker, .tour-links { flex-wrap:wrap; margin-top:20px }
-.showcase .folio-actions :is(a,button), .tour .tour-links a, .manual .screen-picker button {
+.screen-picker,.tour-links,.tour-links a { display:flex; align-items:center; gap:8px }
+.screen-picker,.tour-links { flex-wrap:wrap; margin-top:20px }
+.tour .tour-links a, .manual .screen-picker button {
   margin:0; color:#ebf3ff; background:#14243b; font:650 14px var(--font-sans);
   border:1px solid #415471; border-radius:9px; min-height:42px; padding:10px 15px; cursor:pointer;
 }
-.showcase .folio-actions button { background:#ffce6d; color:#121b2a; border-color:#ffce6d }
-.showcase .folio-actions :is(a,button):hover,.tour a:hover,.manual .screen-picker button:hover { border-color:#acccff; filter:brightness(1.12) }
-.showcase .bid-story { border:1px solid #405678; background:#0b1528ed; border-radius:14px; padding:20px 23px 12px }
-.bid-story .folio-label span { margin-left:auto; font-variant-numeric:tabular-nums }
-.bid-story strong { display:block; font-size:20px; margin:14px 0 4px; letter-spacing:-.03em }
-.bid-story p { font-size:14px; min-height:4.65em }
-.trace-foot { justify-content:space-between; margin-top:6px }
-.trace-foot button { background:none; cursor:pointer; padding:9px 0 9px 10px; border:0; color:#ffcf70; font-size:14px; font-weight:650 }
-.trace-foot i { height:4px; width:32px; background:#354360; border-radius:2px }
-.trace-foot i.on { background:#ffcf70 }
+
+.tour a:hover,.manual .screen-picker button:hover { border-color:#acccff; filter:brightness(1.12) }
 .tour .tour-links { margin:12px 0 25px }
 .tour h2 { margin-bottom:12px }
 .tour .screen-picker { margin-top:8px }
@@ -38,20 +15,10 @@
 .tour .phone-shot { max-height:560px; width:auto; max-width:100% }
 .tour figcaption { padding:12px 6px 2px; font-size:14px }
 @media(max-width:900px) {
-  .showcase { grid-template-columns:1fr; gap:16px; margin-top:14px }
-  .showcase .bid-story { display:none }
-  .showcase .folio-actions :is(a,button),.tour .tour-links a,.manual .screen-picker button { font-size:13px; padding:9px 11px }
+  .tour .tour-links a,.manual .screen-picker button { font-size:13px; padding:9px 11px }
 }
 @media(max-width:540px) {
-  .showcase { padding:18px 14px }
-  .showcase h1 { font-size:clamp(25px,7.7vw,36px) }
-  .showcase .folio-label { font-size:10px }
-  .showcase p { font-size:14px }
-  .showcase .folio-actions { gap:6px; margin-top:14px }
-  .showcase .folio-actions :is(a,button) { font-size:12px; padding:9px 8px }
-  .showcase .folio-actions svg { display:none }
   .tour .screen-picker { display:grid; grid-template-columns:1fr 1fr }
 }
-
 .tour-evidence { padding:8px 4px 16px }
 .tour-evidence a { display:inline-block; margin-top:6px }

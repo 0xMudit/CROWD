@@ -1,0 +1,168 @@
+.campaign {
+  --paper: #f6f8ff;
+  --gold: #ffce68;
+  margin: 22px 0 18px;
+  color:var(--paper);
+  font: 500 15px/1.5 var(--font-sans),system-ui,sans-serif;
+}
+.campaign :where(button,a) { color:inherit; font:inherit; cursor:pointer; text-decoration:none }
+.campaign :is(a,button):focus-visible { outline:3px solid #8ce3ff; outline-offset:3px }
+.campaign svg { flex:none; width:18px; height:18px }
+.campaign-banner {
+  --back:#030d30;
+  --tint:#ffcf68;
+  isolation:isolate;
+  position:relative;
+  display:flex; align-items:center;
+  min-height:clamp(345px,26.5vw,420px);
+  background:var(--back);
+  border-radius:22px;
+  overflow:hidden;
+  box-shadow:0 15px 32px #02081740;
+}
+.campaign-banner[data-theme=seller] { --back:#26040c; --tint:#ffb58a }
+.campaign-banner[data-theme=buyer] { --back:#20052f; --tint:#ffcf68 }
+.campaign-art, .campaign-art::after, .campaign-banner::after {
+  position:absolute; inset:0; pointer-events:none;
+}
+.campaign-art { z-index:-1 }
+.campaign-art img { width:100%; height:100%; object-fit:cover; object-position:65% 18%; display:block }
+.campaign-art::after {
+  content:"";
+  background:linear-gradient(90deg, color-mix(in srgb,var(--back) 46%,transparent) 5%,transparent 64%);
+}
+.campaign-banner::after { content:""; border:1px solid #a2c0ff30; border-radius:inherit }
+.campaign-copy { padding:30px 0 32px 4.4%; width:51% }
+.campaign-eyebrow,.campaign-actions,.campaign :is(button,a),.campaign-controls,.campaign-dots,.campaign-links {
+  display:flex; align-items:center; gap:9px;
+}
+.campaign-eyebrow {
+  font-size:11px; text-transform:uppercase; letter-spacing:.17em;
+  font-weight:720; color:#f5f8ff;
+}
+.campaign-eyebrow svg { width:17px; height:17px; color:var(--tint) }
+.campaign h1 {
+  margin:13px 0; font:790 clamp(53px,5.1vw,79px)/1.015 var(--font-sans),sans-serif;
+  letter-spacing:-.064em; color:white;
+}
+.campaign h1 span { display:block; color:var(--tint) }
+.campaign-copy p { font-size:clamp(15px,1.18vw,18px); line-height:1.54; font-weight:470; color:#e0e8fc; margin:0; max-width:46ch; text-wrap:pretty }
+.campaign-actions { margin-top:23px; gap:12px; flex-wrap:wrap }
+.campaign-actions :is(a,button) {
+  min-height:46px; padding:11px 21px; font-weight:700; font-size:15px;
+  border-radius:10px; justify-content:center; border:1px solid transparent;
+  transition:transform .18s,background .18s;
+}
+.campaign-actions .launch {
+  background:linear-gradient(125deg,#ffdc89,var(--gold) 70%);
+  color:#111827; box-shadow:0 4px 20px #f9bd401a;
+}
+.campaign-actions .more { color:white; background:#f5faff0d; border-color:#cedcff66; backdrop-filter:blur(12px) }
+.campaign-actions :is(a,button):hover { transform:translateY(-2px); filter:brightness(1.09) }
+.campaign-actions .more:hover { background:#ffffff25 }
+.campaign-controls {
+  position:absolute; bottom:22px; right:24px; padding:2px; gap:2px;
+  background:#070e23b8; border:1px solid #ffffff42; border-radius:40px;
+  backdrop-filter:blur(18px);
+}
+.campaign-controls button { width:38px; height:38px; justify-content:center; border-radius:50%; color:white }
+.campaign-controls button:hover { background:#ffffff26 }
+.campaign-controls svg { width:19px; height:19px }
+.campaign-dots { gap:0 }
+.campaign-dots button { width:21px; border-radius:12px }
+.campaign-dots button::before { content:""; width:7px; height:7px; border-radius:10px; background:#ffffff87; transition:width .2s }
+.campaign-dots button[aria-pressed=true] { width:32px }
+.campaign-dots button[aria-pressed=true]::before { background:var(--gold); width:24px }
+.campaign-links {
+  justify-content:center; gap:0; margin-top:13px;
+  background:#111b2b; border-radius:12px; border:1px solid #273448;
+}
+.campaign-links :is(a,button) { flex:1; justify-content:center; color:#d7e3f8; position:relative; min-height:50px; gap:8px; font-size:14px; font-weight:600 }
+.campaign-links :is(a,button):hover { color:white; background:#a3c9ff0a }
+.campaign-links a::before { content:""; width:1px; height:42%; background:#34445b; position:absolute; left:0 }
+.campaign-links svg:first-child { color:#95bfff }
+.campaign-links a:first-of-type svg:first-child { color:#73e4be }
+.campaign-links a:last-child svg:first-child { color:#bbabff }
+.campaign-links .link-end { color:#90a4c5; width:14px; height:14px }
+.campaign-links [aria-expanded=true] .link-end { transform:rotate(180deg) }
+.campaign-story:not([hidden]) { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:20px 26px; background:#122038; border:1px solid #314664; border-radius:12px; margin-top:8px }
+.campaign-story small { display:block; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#8bcdff; margin-bottom:6px }
+.campaign-story strong { font-size:19px }
+.campaign-story p { color:#bfcee4; margin:4px 0; max-width:80ch; font-size:14px }
+.campaign-story button { min-height:44px; color:var(--gold); font-weight:650; white-space:nowrap }
+.shop:has(.campaign) .departments {
+  background:none; border-bottom:1px solid #2a3749; margin:0; padding:0; gap:clamp(22px,3vw,48px);
+}
+.shop:has(.campaign) .departments button { padding:9px 0 12px }
+.shop:has(.campaign) .departments button[aria-pressed=true] { color:var(--gold) }
+@media(min-width:801px) {
+  .shop .browse-title { gap:12px; margin:23px 0 18px }
+  .shop .browse-title>div { display:flex; align-items:center; flex:1; gap:16px }
+  .shop .browse-title .sort-line { gap:14px; margin:0; flex:1; flex-wrap:nowrap }
+  .shop .browse-title .sort-line [data-slot=native-select-wrapper] { display:flex; align-items:center; flex:none; width:auto; margin-left:auto; padding:0 10px; border:1px solid #38485f; border-radius:9px; background:#151f2f }
+  .shop .browse-title .sort-line select { height:40px; min-height:40px; width:auto; min-width:150px; font-size:14px; color:#e8effd; padding:0 22px 0 0 }
+  .shop .browse-title .sort-line svg { right:10px }
+  .shop .browse-title .sort-line span { white-space:nowrap }
+}
+@media(max-width:1120px) {
+  .campaign-copy { width:52% }
+  .campaign h1 { font-size:clamp(46px,5.4vw,60px) }
+  .campaign-copy p { max-width:39ch }
+  .campaign-actions :is(a,button) { padding:10px 15px; font-size:14px }
+  .campaign-art img { object-position:61% top }
+  .campaign-art::after { background:linear-gradient(90deg,var(--back),transparent 63%) }
+}
+@media(max-width:900px) {
+  .campaign { margin:16px 0 12px }
+  .campaign-banner { min-height:320px; border-radius:16px }
+  .campaign-copy { padding:25px 0 25px 3.6%; width:53% }
+  .campaign h1 { margin:11px 0; font-size:clamp(41px,5.6vw,48px) }
+  .campaign-eyebrow { font-size:10px }
+  .campaign-copy p { font-size:14px; max-width:36ch }
+  .campaign-actions { gap:8px; margin-top:18px }
+  .campaign-actions :is(a,button) { padding:10px 12px; font-size:13px; min-height:43px; gap:6px }
+  .campaign-art img { object-position:62% top }
+  .campaign-controls { bottom:15px; right:16px }
+  .campaign-links :is(a,button) { font-size:13px; gap:6px }
+}
+@media(max-width:800px) {
+  .shop .browse-title { align-items:end }
+  .shop .browse-title .sort-line [data-slot=native-select-wrapper] { width:100%; border:1px solid #38485f; border-radius:9px; background:#151f2f; display:flex; align-items:center }
+  .shop .browse-title .sort-line select { min-height:38px; height:38px; font-size:13px; width:100%; padding:0 20px 0 10px; color:#e8effd }
+  .shop .browse-title .sort-line svg { right:7px }
+}
+@media(max-width:700px) {
+  .campaign { margin:12px 0 }
+  .campaign-banner { align-items:flex-end; min-height:auto; padding-top:clamp(128px,38vw,228px) }
+  .campaign-art { bottom:auto; height:clamp(199px,57vw,346px) }
+  .campaign-art img { object-position:95% top }
+  .campaign-art::after { background:linear-gradient(0deg,var(--back) 5%,transparent 60%) }
+  .campaign-copy { width:100%; padding:0 18px 18px; text-shadow:0 1px 8px #020715 }
+  .campaign-eyebrow { position:absolute; top:14px; left:16px; max-width:100px; text-wrap:balance; font-size:10px; letter-spacing:.095em; line-height:1.55; align-items:flex-start; flex-direction:column; gap:5px }
+  .campaign-eyebrow svg { height:18px; width:18px }
+  .campaign h1 { font-size:clamp(26px,7.6vw,46px); margin:0 0 8px; line-height:1.12; letter-spacing:-.06em }
+  .campaign h1 span { display:inline }
+  .campaign-copy p { font-size:14px; line-height:1.47; max-width:48ch; text-wrap:pretty }
+  .campaign-actions { margin-top:14px }
+  .campaign-actions :is(a,button) { flex:1; padding:9px 5px; white-space:nowrap; font-size:13px; min-height:42px; text-shadow:none }
+  .campaign-controls { border:none; left:10px; top:88px; bottom:auto; right:auto; background:transparent; backdrop-filter:none }
+  .campaign-controls > button { display:none }
+  .campaign-dots button,.campaign-dots button[aria-pressed=true] { width:26px; height:34px }
+  .campaign-dots button[aria-pressed=true]::before { width:18px }
+  .campaign-links { margin-top:8px; border-radius:10px }
+  .campaign-links :is(a,button) { flex:auto; font-size:12px; min-height:45px; gap:4px; white-space:nowrap }
+  .campaign-links .optional,.campaign-links .link-end { display:none }
+  .campaign-links svg:first-child { width:16px; height:16px }
+  .campaign-story:not([hidden]) { display:block; padding:16px }
+  .shop:has(.campaign) .departments button { padding:5px 0 9px }
+}
+@media(max-width:370px) {
+  .campaign-copy { padding:0 13px 14px }
+  .campaign-actions :is(a,button),.campaign-copy p { font-size:12px }
+  .campaign-links :is(a,button) { font-size:11px }
+  .campaign-links svg:first-child { width:13px; height:13px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .campaign-art img { animation:campaign-in .32s ease-out }
+  @keyframes campaign-in { from { opacity:.72 } to { opacity:1 } }
+}
