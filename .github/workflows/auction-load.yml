@@ -1,0 +1,68 @@
+name: Isolated auction load run
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Synthetic bidders to create (1–1000)
+        type: number
+        default: 100
+        required: true
+      auctions:
+        description: Isolated auctions to spread bids across (1–100)
+        type: number
+        default: 10
+        required: true
+      concurrency:
+        description: Maximum in-flight HTTP bid requests (1–250)
+        type: number
+        default: 20
+        required: true
+permissions:
+  contents: read
+  actions: write
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: performance
+      DATABASE_URL: postgresql+psycopg://crowd_perf:crowd_perf_only_local@localhost:55432/crowd_perf
+      JWT_SECRET: crowd_perf_jwt_secret_only_for_local_tests_123456789
+      PAYMENT_WEBHOOK_SECRET: crowd_perf_payment_secret_only_for_local_tests
+      JWT_ISSUER: crowd-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e '.[dev]'
+      - name: Start isolated performance stack
+        run: docker compose -f compose.perf.yaml up -d --build
+      - name: Wait for API and isolated PostgreSQL
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18000/health/ready >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f compose.perf.yaml logs
+          exit 1
+      - name: Run bounded synthetic bids and verify auction invariants
+        run: >-
+          python backend/perf/run_auction_load.py
+          --users '${{ inputs.users }}'
+          --auctions '${{ inputs.auctions }}'
+          --concurrency '${{ inputs.concurrency }}'
+      - name: Upload machine-readable report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auction-load-report-${{ github.run_id }}
+          path: performance/results/auction-load-*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop isolated stack and remove its test volume
+        if: always()
+        run: docker compose -f compose.perf.yaml down -v --remove-orphans

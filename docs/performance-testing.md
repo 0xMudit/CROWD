@@ -28,6 +28,10 @@ To repeat the second workload after the setup below, run
 
     python backend/perf/run_auction_load.py --users 100 --auctions 10 --concurrency 20
 
+## Repeat on GitHub Actions
+
+Run the manual [Isolated auction load run](../.github/workflows/auction-load.yml) workflow from the `main` branch. Set the bidder count, number of auctions and in-flight request limit. It builds the dedicated `compose.perf.yaml` topology, runs the same local-only safety-checked harness, verifies price/leader invariants, uploads the JSON report for 30 days and removes the isolated database volume. It never targets the Vercel site or production database. The hosted runner is shared infrastructure, so its latency and throughput are comparable only with runs using the same runner class and workload.
+
 ## Isolated topology
 
 compose.perf.yaml creates a separate PostgreSQL 17 database named crowd_perf on host port 55432, an API on 18000, and a standalone settlement worker. It has its own Compose project and named volume; it does not mount or connect to the normal CROWD database. The load runner refuses remote hosts and refuses a database whose name is not exactly crowd_perf.
