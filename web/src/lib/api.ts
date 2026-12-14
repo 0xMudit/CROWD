@@ -271,7 +271,7 @@ export const api = {
   setDiscovery: (enabled:boolean) => request<{enabled:boolean}>('/v1/discovery/preferences',{method:'PUT',body:JSON.stringify({enabled})}),
   viewed: (id:string) => request<void>('/v1/discovery/views/'+encodeURIComponent(id),{method:'POST'}),
   similar: (id:string) => request<{items:Suggestion[]}>('/v1/discovery/similar/'+encodeURIComponent(id),{authenticated:false}),
-  forecast: (category:string,condition:string,starting_price_paise:number) => request<{source:string; sample_count:number; final_paise:number}>('/v1/discovery/forecast',{method:'POST',body:JSON.stringify({category,condition,starting_price_paise})}),
+  forecast: (category:string,condition:string,starting_price_paise:number) => request<{source:string; sample_count:number; final_paise:number; lower_paise:number; upper_paise:number; absolute_error_p90_paise:number; holdout_coverage:number}>('/v1/discovery/forecast',{method:'POST',body:JSON.stringify({category,condition,starting_price_paise})}),
   uploadPhoto: async (file: File) => {
     const form = await request<{local?:boolean; key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
       method: 'POST', body: JSON.stringify({filename:file.name,mime:file.type,size:file.size}),

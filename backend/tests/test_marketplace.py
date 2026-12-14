@@ -1447,6 +1447,9 @@ def test_discovery_opt_in_ranking_and_forget(client):
     assert client.post(base + "forecast", headers=buyer, json=payload).status_code == 403
     estimate = client.post(base + "forecast", headers=auth, json=payload).json()
     assert estimate["source"] == "Synthetic demo sales" and estimate["final_paise"] >= 100000
+    assert estimate["lower_paise"] <= estimate["final_paise"] <= estimate["upper_paise"]
+    assert estimate["absolute_error_p90_paise"] > 0
+    assert 0 <= estimate["holdout_coverage"] <= 1
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM user_events")) == 1
     assert client.put(base + "preferences", headers=buyer, json={"enabled": False}).is_success
@@ -1495,3 +1498,13 @@ def test_coordinated_activity_requires_repeated_multi_lot_evidence():
     assert not coordinated_activity(1, 20)
     assert not coordinated_activity(3, 5)
     assert coordinated_activity(3, 6)
+
+
+
+def test_demo_forecast_artifacts_include_holdout_calibration():
+    from crowd.demo_weights import MODELS
+
+    for model in MODELS.values():
+        assert model["test_count"] == 24
+        assert model["p90_abs_error_paise"] > 0
+        assert 0.9 <= model["holdout_coverage"] <= 1
