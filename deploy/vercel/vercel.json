@@ -11,6 +11,9 @@
     }
   },
   "rewrites": [
+    {"source":"/ml-lab","destination":"/index.html"},
+    {"source":"/system-design","destination":"/index.html"},
+    {"source":"/benchmarks","destination":"/index.html"},
     {"source":"/docs","destination":"/index.html"},
     {"source":"/messages","destination":"/index.html"},
     {"source":"/seller/:id","destination":"/index.html"},

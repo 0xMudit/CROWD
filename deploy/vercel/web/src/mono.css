@@ -59,3 +59,8 @@ html.dark ::selection { color:#fff; background:#555 }
   .shop .campaign h1 { font-size:clamp(24px,7.25vw,44px) }
   .shop .campaign-actions :is(a,button) { font-size:13px }
 }
+
+@media(max-width:700px) {
+  .utility-strip { flex-wrap:wrap; gap:4px 12px }
+  .utility-strip span { flex:1; min-width:120px }
+}

@@ -1,0 +1,41 @@
+.labs { min-height:88vh; max-width:1180px; margin:auto; padding:0 5vw 70px; font:16px/1.55 var(--font-sans); color:white; overflow-wrap:anywhere }
+.labs :is(header,nav,form,.lab-line,.lab-options,.lab-turns,.lab-options button) { display:flex; align-items:center; gap:12px }
+.labs header { padding:18px 0; border-bottom:1px solid #303030; font-size:14px }
+.labs header .wordmark { margin-right:auto; font-size:21px }
+.labs header img { width:31px }
+.labs nav { flex-wrap:wrap; gap:6px 20px; margin:20px 0 46px; font-size:14px }
+.labs nav a { color:#bbb; padding:6px 0; border-bottom:2px solid transparent }
+.labs nav a[aria-current],.labs nav a:hover { color:white; border-color:white }
+.labs .lab-tag { font-size:12px; color:#9dbdff; font-weight:700; text-transform:uppercase; letter-spacing:.13em }
+.labs h1 { font-size:clamp(38px,5vw,68px); letter-spacing:-.056em; line-height:1.05; margin:14px 0 }
+.labs h2 { font-size:clamp(21px,3vw,29px); line-height:1.2; letter-spacing:-.034em; margin:16px 0 }
+.labs p { max-width:70ch; color:#ccc }
+.labs .lab-box,.labs details { margin:24px 0; background:#151515; padding:clamp(14px,3vw,28px); border-radius:16px }
+.labs :is(button,summary,select) { cursor:pointer }
+.labs :is(input,select) { flex:1; min-width:0; max-width:100%; font:inherit; border-radius:10px; background:#272727; color:white; padding:12px 16px; border:1px solid #494949 }
+.labs button { flex:none; font:600 14px var(--font-sans); border-radius:30px; padding:12px 18px; background:white; color:#000; border:none }
+.labs button:disabled { cursor:default; opacity:.55 }
+.labs form input { color:black; background:white; min-height:50px; border:0 }
+.labs form button { width:48px; height:48px; display:grid; place-items:center; padding:0; background:#3765ff; color:white }
+.labs .lab-options,.labs .lab-turns { flex-wrap:wrap; margin-top:14px; gap:8px }
+.labs .lab-options button,.labs .lab-turns span { background:#292929; color:white; font-size:14px; border-radius:24px; padding:11px 16px; max-width:100% }
+.labs .lab-turns { margin:0 0 16px; justify-content:flex-end }
+.labs .lab-turns span,.labs .lab-options button[aria-pressed=true] { background:#2449ae }
+.labs button:hover:not(:disabled) { filter:brightness(1.22) }
+.labs .lab-line { justify-content:space-between }
+.labs .lab-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr)); gap:16px }
+.labs .lab-grid a { display:flex; flex-direction:column; color:white; background:#161616; max-width:360px; border-radius:13px; overflow:hidden; padding-bottom:14px; border:1px solid #303030 }
+.labs .lab-grid a:hover { border-color:white }
+.labs .lab-grid img { width:100%; object-fit:cover; aspect-ratio:1.55 }
+.labs .lab-grid :is(small,strong,span) { margin:4px 14px }
+.labs .lab-grid strong { margin-top:14px }
+.labs .lab-grid small { color:#a5c5ff }
+.labs code,.labs pre { font:13px/1.6 var(--font-mono); white-space:pre-wrap; overflow-wrap:anywhere }
+@media(max-width:580px) {
+ .labs header { gap:10px; font-size:12px }
+ .labs header .wordmark { font-size:17px }
+ .labs nav { margin:12px 0 28px; font-size:13px; gap:4px 12px }
+ .labs .lab-options button { font-size:12px; padding:10px 12px }
+ .labs form { gap:6px }
+ .labs form input { font-size:16px; padding:10px }
+}

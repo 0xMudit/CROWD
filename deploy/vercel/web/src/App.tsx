@@ -235,7 +235,7 @@ function App() {
 
   return (
     <div className="site-shell">
-      {publicPractice&&<div className="utility-strip"><span>Practice auctions · No payments or shipping</span><a href="/docs"><BookOpen size={15}/> Project tour</a><a href="/architecture">Architecture</a></div>}
+      {publicPractice&&<div className="utility-strip"><span>Practice auctions · No payments or shipping</span><a href="/ml-lab">Ask CROWD</a><a href="/docs"><BookOpen size={15}/> Project tour</a><a href="/architecture">Architecture</a></div>}
       {publicPractice ? <header className="storebar">
         <div className="storetop">
          <a className="wordmark" href="/" aria-label="CROWD home"><img src="/favicon.svg" alt=""/>CROWD</a>

@@ -29,6 +29,8 @@ Asha and Dev both offer **₹2,000** for one pair of headphones. CROWD records A
 
 ## What can I try in one minute?
 
+[Ask CROWD](https://crowd-sand.vercel.app/ml-lab) for “मुंबई में घड़ी”, then try “under ₹5,000”. The browser ranks up to 100 live listings using weighted concept vectors and cosine similarity. The vocabulary is curated and follow-ups stay in memory. [Follow all six phases](https://github.com/0xMudit/CROWD/issues/81).
+
 Open the [marketplace](https://crowd-sand.vercel.app/) and choose **Try the demo**. No email, wallet or payment details required.
 
 [![Four ways to explore CROWD. Find a listing, publish an item, ask the seller a question and check the winner.](docs/images/market-guide.jpg)](https://crowd-sand.vercel.app/docs)
