@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, type CheckoutSummary } from '../lib/api';
+import { api, publicPractice, type CheckoutSummary } from '../lib/api';
 import CheckoutSummaryDialog from './CheckoutSummary';
 
 const base: CheckoutSummary = {
@@ -15,7 +15,7 @@ const base: CheckoutSummary = {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('CheckoutSummary', () => {
-  it('shows server totals and saves an address before marking checkout eligible', async () => {
+  it(publicPractice ? 'shows totals without requesting a practice shipping address' : 'shows server totals and saves an address before marking checkout eligible', async () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
     const summary = vi.spyOn(api, 'checkoutSummary').mockResolvedValueOnce(base).mockResolvedValueOnce({
       ...base,
@@ -26,6 +26,12 @@ describe('CheckoutSummary', () => {
     render(<CheckoutSummaryDialog orderId="order-1" onClose={vi.fn()} />);
 
     expect(await screen.findByText('₹2,650.00')).toBeInTheDocument();
+    if (publicPractice) {
+      expect(screen.getByText('Practice order. No payment or address required.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
+      expect(save).not.toHaveBeenCalled();
+      return;
+    }
     expect(screen.getByText(/Add the required address details/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Buyer Name' } });
     fireEvent.change(screen.getByLabelText('Indian mobile'), { target: { value: '+919876543210' } });
