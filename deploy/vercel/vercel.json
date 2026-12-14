@@ -1,0 +1,55 @@
+{
+  "framework": null,
+  "regions": [
+    "bom1"
+  ],
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "backend/crowd/**"
+    }
+  },
+  "rewrites": [
+    {"source":"/docs","destination":"/index.html"},
+    {"source":"/messages","destination":"/index.html"},
+    {"source":"/seller/:id","destination":"/index.html"},
+    {"source":"/item/:id","destination":"/index.html"},
+    {"source":"/account","destination":"/index.html"},
+    {
+      "source": "/architecture",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": "/api/index?crowdroute=v1/:path*"
+    },
+    {
+      "source": "/health/ready",
+      "destination": "/api/index?crowdroute=health/ready"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        }
+      ]
+    }
+  ]
+}

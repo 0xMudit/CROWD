@@ -396,3 +396,15 @@ h1 em, h2 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400;
   .auction-price-row strong {font-size:16px}
   .auction-location,.auction-price-row div span {font-size:9px}
 }
+
+
+/* Account pages (buyer/seller) */
+.account-page { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+.account-page-header { margin-bottom: 16px; }
+.account-back { padding: 0; color: var(--muted, #666); font-size: 14px; }
+.account-page-card { background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 24px; padding: 28px; box-shadow: 0 8px 30px rgba(0,0,0,.04); }
+.buyer-activity-page-card .buyer-activity-close,
+.seller-dashboard-page-card .seller-dashboard-close { display: none !important; }
+.account-page .buyer-activity-dialog,
+.account-page .seller-dashboard-dialog { max-width: none; }
+@media (max-width: 700px) { .account-page { padding: 16px 14px 88px; } .account-page-card { padding: 18px; border-radius: 18px; } }

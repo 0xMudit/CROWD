@@ -1,0 +1,28 @@
+name: Practice build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: python deploy/vercel/assemble.py
+      - run: python -m compileall -q api backend tests
+        working-directory: build/practice-release
+      - run: npm ci
+        working-directory: build/practice-release/web
+      - run: npm test -- Portfolio.test.tsx
+        working-directory: build/practice-release/web
+      - run: npm run build -- --outDir ../public --emptyOutDir
+        working-directory: build/practice-release/web
+        env:
+          VITE_PUBLIC_PRACTICE: "true"

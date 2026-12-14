@@ -189,6 +189,25 @@ def signals(db, user, lot):
     ):
         flag(db, user.id, lot.id, "alternating_accounts")
 
+    # Advisory ML/rule score: never blocks bids; creates a review signal only.
+    try:
+        from crowd.ml import score_bidder_risk
+
+        risk = score_bidder_risk(db, user=user, auction=lot)
+        if risk["risk_score"] >= 60:
+            db.add(
+                AuditLog(
+                    actor_id=user.id,
+                    action="risk.ml_bidder_high",
+                    entity_type="auction",
+                    entity_id=lot.id,
+                    metadata_json={"score": risk["risk_score"], "reasons": risk["reasons"][:5]},
+                )
+            )
+    except Exception:
+        # Risk scoring is advisory; bid acceptance remains authoritative.
+        log.debug("bid risk scoring skipped", exc_info=True)
+
 
 @router.get("/v1/moderation/risk")
 def risk(user: User = Depends(moderator), db: Session = Depends(get_db)):

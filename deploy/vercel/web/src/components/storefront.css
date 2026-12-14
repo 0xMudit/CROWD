@@ -1,0 +1,84 @@
+.store-page{width:min(92%,1200px);margin:0 auto 64px;min-height:65vh;color:#f4f7ff;font:15px/1.55 var(--font-sans);overflow-wrap:anywhere}
+.store-page button,.follow-list button{font:inherit;cursor:pointer;background:none;color:inherit;border:0;padding:0}
+.store-page button:disabled{opacity:.6;cursor:default}
+.store-identity,.store-identity>span:last-child,.store-title span,.store-buttons,.store-buttons>*,.store-stats b,.store-pages,.inventory-search,.inventory-search label,.store-lots footer,.store-lots span,.store-reviews aside div,.buyer-review div,.buyer-review button,.follow-list h2,.follow-list>div,.follow-list a,.account-view .my-store{display:flex;align-items:center;gap:8px}
+.store-identity{color:white;gap:12px;padding:8px 0;line-height:1.4;font-size:15px}
+.store-identity b,.follow-list b,.store-avatar{display:grid;place-items:center;color:#163971;background:linear-gradient(135deg,#e2f0ff,#91b8ff);border-radius:50%;width:44px;height:44px;flex-shrink:0;font-size:20px;font-weight:800}
+.store-identity small{display:block;color:#9dacc6;font-size:13px}
+.store-identity>span:last-child{margin-left:auto;white-space:nowrap;color:#b0cfff;font-size:13px;gap:2px}
+.store-identity:hover strong,.store-lots a:hover h3,.follow-list a:hover,.review-seller-link:hover{text-decoration:underline}
+.store-banner{position:relative;display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:26px;border:1px solid #304261;border-radius:22px;padding:36px 38px 26px;background:radial-gradient(ellipse at 90% 0%,#284b87,transparent 60%),linear-gradient(135deg,#182b4b,#111a29 55%)}
+.store-avatar{width:98px;height:98px;font-size:46px;box-shadow:0 0 0 5px #ffffff12}
+.store-title h1{font-size:clamp(27px,3.2vw,42px);letter-spacing:-.045em;margin:4px 0 8px;line-height:1.12}
+.store-title small{text-transform:uppercase;letter-spacing:.11em;font-size:11px;color:#a9cbff;font-weight:700}
+.store-title span,.store-banner p{font-size:14px;color:#c3d3ef}
+.store-buttons{gap:12px}
+.store-banner .store-buttons>*{display:flex;justify-content:center;align-items:center;background:#14243e;border:1px solid #627da7;font-weight:650;border-radius:10px;padding:12px 20px;font-size:15px;color:#f1f6ff}
+.store-buttons svg{width:18px;height:18px}
+.store-banner .store-buttons button[aria-pressed=false]{background:#ffcb65;border-color:#ffcb65;color:#151921}
+.store-buttons>*:hover{filter:brightness(1.13)}
+.store-banner p{margin:0;grid-column:1/-1;text-align:right}
+.store-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #ffffff22;padding-top:22px}
+.store-banner .store-stats>*{font-size:14px;color:#b9c8dd;text-align:center;border-left:1px solid #ffffff22}
+.store-banner .store-stats button{border:none}
+.store-stats b{justify-content:center;font-size:23px;line-height:1.4;color:white;letter-spacing:-.035em}
+.store-stats svg,.store-reviews svg{color:#ffcb65}
+#store-tabs{display:flex;gap:36px;margin:14px 0 26px;border-bottom:1px solid #30405a;scroll-margin-top:140px}
+#store-tabs button{padding:15px 0;border-bottom:3px solid transparent;color:#a6b7d1;font-weight:650}
+#store-tabs button[aria-pressed=true]{color:#fff;border-color:#ffcb65}
+#store-tabs span{font-size:13px;margin-left:4px}
+.inventory-search{margin-bottom:18px;justify-content:space-between}
+.inventory-search h2,.store-reviews h2{font-size:24px;letter-spacing:-.04em;margin:0}
+.inventory-search label{border:1px solid #374962;border-radius:10px;padding:10px 14px;background:#151f30;color:#acbfdf}
+.inventory-search input{font-size:15px;background:transparent;color:white;border:0;width:100%;min-width:0}
+.inventory-search input::placeholder{color:#bdcce0}
+.store-lots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.store-lots a,.store-reviews aside,.no-lots,.follow-list{background:#151e2d;border:1px solid #2b3a51;border-radius:15px;overflow:hidden}
+.store-lots a{display:flex;flex-direction:column;padding-bottom:15px;min-width:0}
+.store-lots a:hover{border-color:#52719e}
+.store-lots a>div{position:relative;display:grid;place-items:center;background:#111b2b;aspect-ratio:1.42}
+.store-lots img{position:absolute;width:100%;height:100%;object-fit:cover}
+.store-lots span{position:absolute;bottom:10px;left:9px;font-size:12px;background:#0b1223ea;color:#ffe1a7;border-radius:20px;padding:5px 10px}
+.store-lots h3{font-size:16px;margin:14px 14px 3px}
+.store-lots p{font-size:13px;color:#adbed8;text-transform:capitalize;margin:0 14px 10px}
+.store-lots footer{margin:auto 14px 0;flex-wrap:wrap;font-size:13px;color:#b9c7df;gap:3px 9px}
+.store-lots b{font-size:21px;color:white}
+.store-pages{justify-content:center;margin-top:24px;gap:22px}
+.store-pages button,.no-lots button,.follow-list button{padding:9px 15px;border-radius:8px;background:#1e304b}
+.no-lots{padding:44px 15px;text-align:center}
+.no-lots a,.store-reviews a,.review-seller-link,.account-view .my-store{color:#a5caff}
+.store-reviews{display:grid;grid-template-columns:33% 1fr;gap:32px;align-items:start}
+.store-reviews aside,.follow-list{padding:22px}
+.store-reviews p{color:#bdcce4}
+.store-reviews aside div{margin:8px 0}
+.store-reviews meter{flex:1;min-width:20px}
+.store-reviews meter::-webkit-meter-optimum-value{background:#ffcb65}
+.buyer-review{border-top:1px solid #314057;padding:20px 0;font-size:14px}
+.buyer-review p{font-size:16px;color:white}
+.buyer-review div{margin-top:6px;gap:3px}
+.buyer-review button{margin-top:14px;color:#acbed7;font-size:13px}
+.follow-list{margin:16px 0;color:#c1cee3}
+.follow-list h2{font-size:18px;margin:0;color:white}
+.follow-list>div{flex-wrap:wrap;margin-top:10px}
+.follow-list a{padding:8px 12px;border-radius:24px;background:#233450;color:#f5f7fc}
+.follow-list b{height:27px;width:27px;font-size:14px}
+.account-view .my-store{margin:18px 0;font-weight:600}
+.review-seller-link{display:block;padding:8px 0;font-size:14px}
+@media(max-width:960px){.store-lots{grid-template-columns:repeat(3,minmax(0,1fr))}.store-banner{grid-template-columns:auto 1fr;gap:18px;padding:24px}.store-buttons{grid-column:1/-1}.store-reviews{grid-template-columns:40% 1fr}}
+@media(max-width:680px){
+.store-page{width:93%;margin-bottom:26px}
+.store-avatar{width:62px;height:62px;font-size:28px}
+.store-banner{border-radius:16px;gap:16px;padding:18px 14px}
+.store-title h1{font-size:23px}.store-title small{font-size:10px}.store-title span{font-size:12px}
+.store-banner .store-buttons>*{padding:12px 6px;flex:1;font-size:13px;white-space:nowrap;gap:5px}.store-buttons{gap:6px}
+.store-stats{padding-top:14px}.store-banner .store-stats>*{font-size:11px;line-height:1.4}.store-stats b{font-size:19px}
+#store-tabs{gap:0;justify-content:space-between;margin:6px 0 14px}
+#store-tabs button{font-size:14px}#store-tabs span{font-size:12px;margin-left:0}
+.inventory-search{display:block}.inventory-search h2{display:none}
+.store-lots{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.store-lots a>div{aspect-ratio:1.1}.store-lots span{font-size:10px;padding:4px 6px;left:5px;gap:3px}
+.store-lots h3{font-size:14px;margin:10px 10px 3px}
+.store-lots p,.store-lots footer{font-size:12px;margin-left:10px;margin-right:10px}
+.store-lots b{font-size:18px}.store-reviews{display:block}.store-reviews aside{margin-bottom:22px}
+.store-identity{gap:6px;font-size:13px}.store-identity b{width:34px;height:34px;font-size:15px}.store-identity>span:last-child{font-size:12px}
+}

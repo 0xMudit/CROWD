@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     okyc_webhook_secret: str | None = None
     okyc_redirect_url: str | None = None
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    redis_url: str | None = None
+    ml_cache_ttl_seconds: int = Field(default=300, ge=30, le=86400)
 
     @field_validator("jwt_secret", "payment_webhook_secret")
     @classmethod

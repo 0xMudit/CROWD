@@ -20,7 +20,7 @@ function orderStatus(status: Order['status']): string {
   return ({ awaiting_payment: 'Payment pending', paid: 'Paid · dispatch needed', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', refunded: 'Refunded' })[status];
 }
 
-export default function SellerDashboard({ sellerId, onClose, onEditDraft, onCreateListing }: { sellerId: string; onClose: () => void; onEditDraft: (auction: Auction) => void; onCreateListing: () => void }) {
+export default function SellerDashboard({ sellerId, onClose, onEditDraft, onCreateListing, variant = 'dialog' }: { sellerId: string; onClose: () => void; onEditDraft: (auction: Auction) => void; onCreateListing: () => void; variant?: 'dialog' | 'page' }) {
   const [tab, setTab] = useState<'listings' | 'orders'>('listings');
   const [auctions, setAuctions] = useState<Auction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -77,9 +77,8 @@ export default function SellerDashboard({ sellerId, onClose, onEditDraft, onCrea
   }
 
   const orderByAuction = new Map(orders.filter((order) => !['cancelled', 'refunded'].includes(order.status)).map((order) => [order.auction_id, order]));
-  return (
-    <Dialog className="seller-dashboard-dialog" title="Seller studio" onClose={onClose}>
-      <Button variant="ghost" className="seller-dashboard-close icon-button" aria-label="Close seller dashboard" onClick={onClose}>×</Button>
+    const content = (<>
+      {variant === 'dialog' && <Button variant="ghost" className="seller-dashboard-close icon-button" aria-label="Close seller dashboard" onClick={onClose}>?</Button>}
       <p className="eyebrow">YOUR SELLER STUDIO</p><h2 id="seller-dashboard-title">Your corner of CROWD.</h2>
       <SellerInsights/>
       <div className="seller-dashboard-toolbar"><div className="seller-dashboard-tabs" role="tablist" aria-label="Seller dashboard"><Button variant="ghost" role="tab" aria-selected={tab === 'listings'} onClick={() => setTab('listings')}>Listings ({auctions.length})</Button><Button variant="ghost" role="tab" aria-selected={tab === 'orders'} onClick={() => setTab('orders')}>Orders ({orders.length})</Button></div><Button variant="ghost" className="seller-new-listing" onClick={onCreateListing}>＋ New listing</Button></div>
@@ -88,6 +87,13 @@ export default function SellerDashboard({ sellerId, onClose, onEditDraft, onCrea
         const order = orderByAuction.get(auction.id);
         return <li key={auction.id}><div className="seller-listing-thumb">{auction.image_urls[0] ? <img src={auction.image_urls[0]} alt="" /> : <span aria-hidden="true">C✳</span>}</div><div className="seller-listing-main"><span className={`activity-status status-${order ? 'sold' : auction.status}`}>{statusText(auction, order)}</span><h3>{auction.title}</h3><p>{money(auction.current_bid_paise ?? auction.starting_price_paise)} · {auction.bid_count} {auction.bid_count === 1 ? 'bid' : 'bids'} · Ends {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(auction.end_at))}</p></div><div className="seller-listing-actions">{auction.status === 'draft' && <Button variant="ghost" onClick={() => onEditDraft(auction)}>Edit draft</Button>}{auction.status === 'active' && (auction.bid_count === 0 ? <Button variant="ghost" disabled={busyAuction === auction.id} onClick={() => void cancel(auction)}>{busyAuction === auction.id ? 'Cancelling…' : 'Cancel auction'}</Button> : <small>Bids received · cancellation unavailable</small>)}</div></li>;
       })}</ul> : <div className="seller-dashboard-empty"><span aria-hidden="true">✳</span><p>Your drafts, live auctions, and completed sales will appear here.</p><Button className="button button-dark" onClick={onCreateListing}>Create your first listing</Button></div> : orders.length ? <ul className="seller-dashboard-list seller-order-list">{orders.map((order) => <li key={order.id}><div className="seller-order-initial" aria-hidden="true">{order.shipping.full_name?.slice(0, 1).toUpperCase() ?? 'C'}</div><div className="seller-listing-main"><span className={`activity-status status-${order.status}`}>{orderStatus(order.status)}</span><h3>{order.shipping.full_name || 'Buyer'} · {money(order.total_paise)}</h3><p>{order.shipping.city || 'Address not provided'}{order.shipping.pincode ? `, ${order.shipping.pincode}` : ''}{order.shipping.phone_e164 ? ` · ${order.shipping.phone_e164}` : ''}</p>{order.shipment && <p>{order.shipment.carrier} · {order.shipment.tracking_reference} · {order.shipment.status.replaceAll('_', ' ')}</p>}</div>{['paid', 'shipped'].includes(order.status) ? <form className="seller-shipping-form" onSubmit={(event) => void ship(event, order)}><Label className="sr-only" htmlFor={`carrier-${order.id}`}>Carrier for {order.id}</Label><Input id={`carrier-${order.id}`} value={carriers[order.id] ?? order.shipment?.carrier ?? ''} onChange={(event) => setCarriers((values) => ({ ...values, [order.id]: event.target.value }))} placeholder="Carrier" required minLength={2} maxLength={40} /><Label className="sr-only" htmlFor={`tracking-${order.id}`}>Tracking code for {order.id}</Label><Input id={`tracking-${order.id}`} minLength={4} maxLength={100} value={tracking[order.id] ?? order.shipment?.tracking_reference ?? ''} onChange={(event) => setTracking((values) => ({ ...values, [order.id]: event.target.value }))} placeholder="Tracking code" required /><Button variant="ghost" disabled={busyOrder === order.id}>{busyOrder === order.id ? 'Saving…' : order.status === 'paid' ? 'Mark shipped' : 'Update shipment'}</Button></form> : order.status === 'awaiting_payment' ? <small className="seller-order-waiting">Wait for confirmed payment</small> : null}</li>)}</ul> : <div className="seller-dashboard-empty"><span aria-hidden="true">↗</span><p>Paid orders that need your attention will appear here.</p></div>}
+  </>);
+  if (variant === 'page') {
+    return <section className="account-page seller-account-page"><div className="account-page-header"><Button variant="ghost" className="account-back" onClick={onClose}>? Back to market</Button></div><div className="account-page-card seller-dashboard-page-card">{content}</div></section>;
+  }
+  return (
+    <Dialog className="seller-dashboard-dialog" title="Seller studio" onClose={onClose}>
+      {content}
     </Dialog>
   );
 }

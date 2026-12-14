@@ -1,131 +1,105 @@
-# CROWD — India-first auctions
+<div align="center">
 
-CROWD is a portfolio project for a trusted, India-first auction marketplace. This first milestone is the transactional backend for listings, bidding, and the post-auction order lifecycle. Prices are integer **paise** end to end; clients format them as INR.
+<img src="deploy/vercel/web/public/favicon.svg" alt="" width="64">
 
-[Architecture case study and eight-minute demo](docs/case-study.md)
+# CROWD · Two bids. One winner.
 
-## Local web beta
+**An India-first auction marketplace built with FastAPI, PostgreSQL, React and Expo.**<br>
+What happens when two buyers bid the same amount and the winner loses their connection?
 
-Run `./beta.ps1` in PowerShell with Docker Desktop and Node 24. See the [practice marketplace walkthrough](docs/local-beta.md) for buyer and seller access. Use synthetic data only.
+[**Try the live demo**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Web & mobile tour**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**Interactive architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Engineering case study**](docs/case-study.md)
 
-## Start locally
+[![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
+[![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-5475cb)](LICENSE)
 
-Requirements: Python 3.12+, Docker Desktop, Git.
+[![CROWD web marketplace with the bid walkthrough and live auction cards](docs/images/marketplace.jpg)](https://crowd-sand.vercel.app/)
 
-1. Copy `.env.example` to `.env` and replace the JWT, payment webhook, and verification secrets with independent random values (at least 32 bytes each).
-2. Start PostgreSQL and the API: `docker compose up --build`.
-3. Open interactive API docs at <http://localhost:8000/docs> and health checks at `/health/live` and `/health/ready`.
+</div>
 
-For local Python development, create a virtual environment, install `pip install -e '.[dev]'`, start only PostgreSQL with `docker compose up -d postgres`, then run `alembic upgrade head` and `uvicorn crowd.main:app --reload --app-dir backend`.
+## Try it in a minute
 
-> The `/v1/seller/verification/demo` and `/v1/orders/{id}/demo-payment-intent` routes exist only when `APP_ENV=development`; they do not verify identity or take payment. Never submit real PAN, Aadhaar, documents, or selfies to the development flow. Hosted checkout is disabled until Cashfree sandbox credentials are configured.
+Open the [marketplace](https://crowd-sand.vercel.app/). Choose **Try the demo** and pick a role. No email, wallet or payment details are required.
 
-### Hosted payment checkout
+| Role | What to try |
+| --- | --- |
+| **Buyer** | Open a listing, inspect the bid history, visit the seller and place a practice bid. |
+| **Seller** | Create an auction from a sample or upload your own photos. Share its link with a second browser profile and watch a buyer bid. |
+| **Admin** | Inspect aggregate activity, recommendation experiments and unusual bidding patterns in the read-only dashboard. |
 
-The first provider adapter targets Cashfree PG hosted checkout. Set `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` to sandbox credentials to enable `POST /v1/orders/{id}/payment-intent`. CROWD supplies the authoritative order total in INR and returns only the Cashfree session required by the web or mobile SDK. The checkout requests UPI, credit/debit card, and net-banking options. Set `PAYMENT_NOTIFY_URL` to a reachable Cashfree webhook URL for callback testing. Cashfree webhook signatures use the exact raw body and `x-webhook-timestamp`; callbacks are de-duplicated before order transitions. Browser redirects do not mark an order paid.
+This is a public portfolio demo. Practice bids and listings use a shared database. Use fictional details and photos you can share publicly. No funds, tokens or goods change hands.
 
-The hosted session token is returned with `Cache-Control: no-store` and is never stored or logged by CROWD. A retry fetches the session from Cashfree using the existing provider order reference. CROWD does not collect payment credentials. Production mode is deliberately unavailable in this adapter because provider-linked seller onboarding and marketplace settlement have not been implemented. Before live activation, obtain written provider approval for the marketplace model, implement seller KYB/onboarding and Easy Split settlement, and complete contractual, legal, privacy, and operational review. Refund, chargeback, late-success reconciliation, and vendor settlement automation are separate launch gates.
+## Web and mobile
 
-### Seller identity verification
+<table>
+<tr><th width="58%">Web · Seller profile</th><th width="21%">Mobile · Explore</th><th width="21%">Mobile · Auction</th></tr>
+<tr>
+<td><a href="docs/images/seller.jpg"><img src="docs/images/seller.jpg" alt="Seller storefront, followers, reviews and listings" width="100%"></a></td>
+<td><a href="docs/images/mobile-browse.jpg"><img src="docs/images/mobile-browse.jpg" alt="React Native auction discovery screen" width="100%"></a></td>
+<td><a href="docs/images/mobile-auction.jpg"><img src="docs/images/mobile-auction.jpg" alt="React Native auction detail screen" width="100%"></a></td>
+</tr>
+</table>
 
-Seller KYC uses a provider adapter with OKYC as the initial integration target. In local development, the app shows a synthetic-data-only demo unless a complete `sk_test` configuration is provided. Hosted sessions require `SELLER_KYC_PROVIDER=okyc`, `OKYC_SECRET_KEY`, `OKYC_WORKFLOW_ID`, and a high-entropy `OKYC_WEBHOOK_SECRET`; configure the webhook URL `/v1/webhooks/kyc` in the provider dashboard. CROWD stores only the provider session ID, normalized state, bounded reason code, timestamps, and webhook event IDs. It does not persist the hosted session URL, PAN, Aadhaar, documents, selfies, or provider evidence. The hosted URL is returned only to the signed-in seller and must not be logged. Sandbox sessions must use provider sandbox values; the provider documents that real uploaded media can still be processed by real models even with test keys.
+Select any screenshot to enlarge it. The mobile images show the [React Native client](mobile/) rendered with [Expo for web](docs/images/README.md). Native distribution and device testing remain separate milestones.
 
-Non-development environments require an `sk_live` key and otherwise fail readiness. Before handling real applicants, complete vendor and security review, verify contractual retention/deletion, residency and subprocessors, and obtain legal/privacy review for DPDP obligations. Store credentials in a secret manager. These operational approvals and credentials are not part of the portfolio sandbox implementation.
+## How a bid survives a retry
 
-### Seller reputation and review moderation
+1. **Two buyers submit ₹2,000.** Each request includes a distinct idempotency key. The server works in integer paise to keep amounts exact.
+2. **One transaction locks the auction.** It checks the deadline, seller identity and minimum bid. The next transaction sees the committed price and must meet the new minimum.
+3. **The first buyer loses the response.** Retrying the same request with the original key recovers the recorded bid. The buyer cannot accidentally bid twice.
+4. **The clock runs out.** Settlement checks the reserve and records the outcome. A qualifying late bid can extend the deadline.
 
-Public seller profiles expose only display name, city, seller-verification state, delivered-sale count, and approved review aggregates/text. Buyers can submit one rating for a delivered order; submissions remain private until moderation. Reviews are immutable after submission. Authenticated members can report published reviews; three distinct open reports temporarily hide a review. Moderators use the `/v1/moderation/seller-reviews` and `/v1/moderation/seller-review-reports` API routes to approve/reject/hide reviews and resolve/dismiss reports. Review authors are shown publicly only as “Verified buyer.”
+Read the [bid and settlement logic](backend/crowd/services.py), inspect the [concurrent minimum-bid test](backend/tests/test_marketplace.py) or follow the [sequence diagram](docs/case-study.md#race-and-retry).
 
-The initial moderator bootstrap is the `users.is_moderator` flag, which cannot be set through any public API. An authorized operator must grant it through restricted database administration and record the change in the deployment audit trail. Never share database credentials with contributors; the admin console and full role lifecycle are tracked separately.
+**A measured result.** In an [isolated contention test](docs/performance-testing.md), 100 synthetic buyers competed across 10 auctions with up to 20 requests in flight. All 100 bids eventually succeeded after 136 conflict retries. Every recorded leader matched the highest accepted bid. The test measured correctness under contention. The slow p95 of 43.93 seconds leaves room for performance work.
 
-### Account contact verification
+## System design
 
-New accounts must verify both email and an Indian mobile number before login or any authenticated marketplace action. Codes are single-use, expire after 10 minutes, allow five guesses, and have a one-minute resend cooldown plus per-contact and per-requester rate limits. Registration returns a non-enumerating response; duplicate registration and provider failure use the same response. Delivery runs after the response, and a provider failure is logged by channel only; the user can safely request another code after 60 seconds. Challenge records keep only keyed code/contact/requester digests and are purged 24 hours after creation. In local development, the web signup flow shows the code only when `ALLOW_DEV_VERIFICATION_CODES=true`; production never returns it.
-
-The production delivery adapter uses Amazon SES v2 for email and AWS End User Messaging SMS for Indian SMS. Set `VERIFICATION_PROVIDER=aws`, a high-entropy `VERIFICATION_CODE_SECRET`, the verified SES sender, an approved SMS origination identity, and the India Entity ID and Template ID. Set the SMS region to `ap-south-1` (Mumbai) or `ap-south-2` (Hyderabad). India local routes require DLT-registered sender/template details and the message must match the registered template exactly; see [AWS India sender registration](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india.html), [India route and region requirements](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india-routes.html), and [required Entity ID and Template ID parameters](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india-specify-ids.html). The service readiness endpoint stays unavailable until delivery is configured. AWS account setup and DLT registration are deployment prerequisites.
-
-### Seed the local marketplace demo
-
-After PostgreSQL is running and migrations have been applied, seed a repeatable set of Indian demo accounts and auctions:
-
-```sh
-python -m crowd.seed_demo
+```mermaid
+flowchart LR
+    Web["React + TypeScript"] --> V["Vercel · Mumbai"]
+    V --> P["FastAPI practice API"]
+    P --> S[("Supabase PostgreSQL")]
+    Mobile["React Native + Expo"] --> API["Local FastAPI"]
+    Local["Local web client"] --> API
+    API --> DB[("PostgreSQL 17")]
+    Worker["Settlement worker"] --> DB
+    DB --> Outbox["Transactional outbox"]
 ```
 
-Run it from the repository root after `pip install -e '.[dev]'` and `alembic upgrade head`. The seed command refuses to run unless `APP_ENV=development`. It upserts only its fixed demo users and auction IDs and recreates bids for those auctions; it leaves other records alone. Sample login for the web app and API:
-
-| Role | Email | Password |
+| Design choice | Why it matters | Explore |
 | --- | --- | --- |
-| Seller | `seller@crowd.example.com` | `CrowdDemo!2026` |
-| Buyer | `buyer@crowd.example.com` | `CrowdDemo!2026` |
-| Buyer | `buyer2@crowd.example.com` | `CrowdDemo!2026` |
+| Row locks per auction | Competing writes wait on the same listing. Popular listings can become bottlenecks. | [Concurrency](docs/case-study.md) |
+| Request-driven settlement on Vercel | The demo avoids a continuously running worker. Quiet auctions may settle on the next visit. | [API entry point](deploy/vercel/api/index.py) |
+| Separate local workers | Settlement and event delivery can run independently of web requests. | [Worker](backend/crowd/worker.py) · [Outbox](backend/crowd/outbox_publisher.py) |
+| Optional personalization | Buyers control their history. Search and ranking can suggest items, while PostgreSQL determines the winner. | [Discovery](backend/crowd/discovery_api.py) · [Data ownership](docs/source-of-truth.md) |
+| Seller guidance | Closing-price regression uses synthetic training data. Category and risk checks are advisory. | [Pricing](backend/crowd/pricing.py) · [Local scoring](backend/crowd/ml.py) |
+| Public practice boundary | Wallet signatures authenticate accounts. Chat is participant-only and the admin demo is read-only. | [Wallet](deploy/vercel/backend/crowd/wallet.py) · [Community](deploy/vercel/backend/crowd/community.py) · [Storefront](deploy/vercel/backend/crowd/storefront.py) |
 
-All demo contact-verification timestamps and Indian phone numbers are fixture values; they do not establish real contact ownership. The seller is marked verified only in this local development fixture. Never reuse these credentials in a deployed environment. To reset the local database completely, stop Compose and remove its local volume with `docker compose down -v`, then start PostgreSQL again, run `alembic upgrade head`, and rerun the seed command. **Removing the volume permanently deletes all data in that local CROWD database.**
+## Run the project
 
-## Architecture
+The [hosted edition](deploy/vercel/README.md) contains the portfolio UI, wallet login, chat and seller profiles. The **local stack** is designed for repeatable auctions, order simulations and backend testing.
 
-- **API:** FastAPI modular monolith, synchronous SQLAlchemy sessions, explicit versioned JSON routes.
-- **System of record:** PostgreSQL. Bid placement takes a `SELECT ... FOR UPDATE` lock on the auction row so two API replicas cannot accept the same minimum bid concurrently.
-- **Money:** integer paise; progressive bid increments are ₹100, ₹500, ₹1,000, and ₹5,000 as price bands rise. Never use floating point.
-- **Auction settlement:** a background worker closes expired auctions and creates at most one order per auction. Near-close bids extend by 2 minutes, at most 3 times. Unpaid winning offers expire and move to the next unclaimed eligible bidder above the reserve.
-- **Reliability:** request idempotency keys for bids; signed, de-duplicated payment webhooks; transactional outbox rows for events; audit trail for sensitive state transitions.
-- **Identity:** Argon2id password hashes and short-lived signed access tokens; normalized email; Indian phone and PIN-code validation. Seller KYC uses hosted provider sessions, normalized state, and signed, deduplicated callbacks; ratings are tied to delivered orders and held for moderation.
-- **Observability:** liveness and database readiness endpoints. CI runs migrations, lint, and integration tests against PostgreSQL.
+For the local walkthrough, install Git, Docker Desktop and Node.js 24. In Windows PowerShell, run
 
-Outbox events are committed with their business transaction, leased in bounded batches with PostgreSQL `SKIP LOCKED`, and published by a separate worker to Amazon SQS Standard. A worker crash after SQS accepts a message but before PostgreSQL records success can produce a duplicate; consumers must deduplicate on the stable `event_id` in the message. Failed sends retry with capped exponential backoff, storing only a sanitized error code. After `OUTBOX_MAX_ATTEMPTS`, the event remains visible as a PostgreSQL dead letter for moderator investigation; its payload is never exposed by the moderation API. Set `OUTBOX_SQS_QUEUE_URL` to an SQS Standard queue and grant the worker's AWS role `sqs:SendMessage` on that queue. Credentials use the normal AWS SDK provider chain. Start the optional Compose worker with `docker compose --profile outbox up outbox-publisher`; it requires the queue URL. Tune `OUTBOX_PUBLISHER_BATCH_SIZE`, `OUTBOX_PUBLISHER_POLL_SECONDS`, `OUTBOX_LEASE_SECONDS`, and `OUTBOX_MAX_BACKOFF_SECONDS` for deployment capacity. `/health/outbox` reports pending/dead-letter counts and publisher heartbeat freshness. Settlement runs in the API process for local development and as a separate `python -m crowd.worker` process in Docker Compose or production. Set `SETTLEMENT_WORKER_ENABLED=false` on production API instances; tune `SETTLEMENT_WORKER_BATCH_SIZE` and `SETTLEMENT_WORKER_POLL_SECONDS` for worker capacity. `/health/worker` reports heartbeat freshness and recent failure state. PostgreSQL row locks with `SKIP LOCKED` are the cross-replica correctness boundary; an in-memory lock is never used for bidding or settlement.
+```powershell
+git clone https://github.com/0xMudit/CROWD.git
+Set-Location CROWD
+./beta.ps1
+```
 
-Notifications consume the same SQS queue through a separate `python -m crowd.notification_worker` process. The worker persists one deduplicated inbox item per event and recipient, then creates email/push channel deliveries with leases, retry/backoff, opt-out checks at send time, and dead-letter visibility. Notification copy is deliberately generic and excludes order totals, addresses, phone numbers, tracking references, and payment details. Users manage `bidding`, `orders`, `shipping`, and `security` preferences at `/v1/me/notification-preferences`; required payment/security notices cannot be muted. Email delivery requires a verified email and configured SES sender. Push requires an SNS mobile platform application ARN for each platform and a device token registered with the authenticated API. CROWD stores a SHA-256 device token key and SNS endpoint ARN, never the raw token. Start both workers with `docker compose --profile outbox --profile notifications up outbox-publisher notification-worker` after setting the queue URL, SES sender, SNS platform ARNs, and the worker role permissions. `/health/notifications` reports worker freshness and delivery backlog; moderators can inspect redacted exhausted delivery records. SQS should have a configured redrive policy and dead-letter queue for malformed/unprocessable messages.
+Open [localhost on port 8088](http://127.0.0.1:8088) and follow the [buyer and seller walkthrough](docs/local-beta.md). Stop with `./beta.ps1 -Stop`.
 
-The public read-only `/v1/auctions/{id}/stream` endpoint uses SSE and only emits auction events after the outbox publisher confirms them. Each initial connection, or a reconnect with an unknown/expired cursor, gets an authoritative redacted snapshot. Browsers resume from `Last-Event-ID`; the endpoint excludes bidder identity and all raw outbox payload fields. The per-process defaults cap streams at 1,000 total and 100 per auction, send heartbeats, and page at most 100 events between writes. Tune `AUCTION_STREAM_MAX_CONNECTIONS`, `AUCTION_STREAM_MAX_PER_AUCTION`, `AUCTION_STREAM_POLL_SECONDS`, and `AUCTION_STREAM_HEARTBEAT_SECONDS` per API replica. Reverse proxies must allow streaming responses without buffering. Clients must re-fetch `GET /v1/auctions/{id}` after reconnect and use normal detail polling when SSE is unavailable; the bid API remains authoritative.
+| Goal | Guide |
+| --- | --- |
+| Rebuild the live web application from source | [Vercel assembly and database setup](deploy/vercel/README.md) |
+| Run the API, migrations and seeded data | [Development guide](docs/development.md) |
+| Launch the Expo client | [Mobile setup](mobile/README.md) |
+| Reproduce bid contention in isolation | [Load testing and results](docs/performance-testing.md) |
+| Check what CI runs | [Backend](.github/workflows/backend.yml) · [Hosted build](.github/workflows/practice.yml) |
 
-## Implemented flows
+## Project status
 
-1. Register with an email and Indian mobile number, verify both contact codes, and then receive a bearer token from `/v1/auth/token` (or the final verification response).
-2. Start seller verification at `/v1/seller/verification/session`; the provider redirects the seller through a hosted flow and CROWD unlocks seller listing only after a signed provider callback is reconciled. In development without a provider key, the synthetic-data-only demo route remains available.
-3. Create a draft listing, then publish it. Draft-only edits and cancellation are enforced.
-4. Browse active auctions, inspect masked bid history, add/remove watchlist entries, and place bids with an `Idempotency-Key` header.
-5. The worker settles an ended auction when the reserve is met; the winning bidder gets one order and a 48-hour checkout window.
-6. Set a validated delivery address, request a Cashfree sandbox hosted session, then exercise the signed callback. Seller marks paid orders shipped; buyer confirms delivery.
-7. Buyers can rate a seller after delivery. Ratings are public only after moderator approval; review reports temporarily hide a review after three distinct reports.
+CROWD demonstrates auctions and simulated fulfilment. Live payments, production logistics, signed mobile releases and high-traffic capacity validation remain outside the public demo. Follow the [issue tracker](https://github.com/0xMudit/CROWD/issues) for ongoing work.
 
-## API map
-
-- `POST /v1/auth/register`, `POST /v1/auth/token`, `GET /v1/me`
-- `POST /v1/seller/verification/demo` (development only), `POST /v1/seller/verification/session`, `GET /v1/seller/verification`
-- `POST /v1/auctions`, `PATCH /v1/auctions/{id}`, `POST /v1/auctions/{id}/publish`, `POST /v1/auctions/{id}/cancel`
-- `GET /v1/auctions`, `GET /v1/auctions/{id}`, `GET /v1/auctions/{id}/bids`, `GET /v1/categories`
-- `GET /v1/auctions/{id}/stream` (public read-only SSE, supports `Last-Event-ID`)
-- `GET /v1/auctions/{id}/stream` (public read-only SSE, supports `Last-Event-ID`)
-- `POST /v1/auctions/{id}/bids` (`Idempotency-Key` required), `PUT/DELETE /v1/auctions/{id}/watchlist`
-- `GET /v1/me/watchlist`, `/v1/me/bids`, `/v1/me/orders`
-- `PUT /v1/orders/{id}/shipping`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/payment-intent` (Cashfree hosted checkout), `POST /v1/orders/{id}/demo-payment-intent` (development stub)
-- `POST /v1/orders/{id}/mark-shipped`, `POST /v1/orders/{id}/confirm-delivery`
-- `GET /v1/sellers/{id}`, `POST /v1/orders/{id}/seller-review`, `POST /v1/seller-reviews/{id}/reports`
-- `GET /v1/moderation/seller-reviews`, `POST /v1/moderation/seller-reviews/{id}/decision`, `GET /v1/moderation/seller-review-reports`, `POST /v1/moderation/seller-review-reports/{id}/decision`
-- `POST /v1/webhooks/payments/cashfree` (Cashfree timestamp + exact raw body HMAC)
-- `POST /v1/webhooks/payments` (development-only manual sandbox HMAC)
-- `POST /v1/webhooks/kyc` (OKYC HMAC-SHA256 over the exact raw body with a five-minute timestamp window)
-- `GET /health/live`, `GET /health/ready`
-- `GET /health/outbox`, moderator `GET /v1/moderation/outbox/dead-letters`
-- `GET/PUT /v1/me/notification-preferences`, `GET /v1/me/notifications`, `POST /v1/me/notifications/{id}/read`
-- `POST /v1/me/push-devices`, `DELETE /v1/me/push-devices/{id}`, `GET /health/notifications`, moderator `GET /v1/moderation/notification-deliveries`
-
-## Deliberate production gates
-
-Before a real launch: obtain provider approval for CROWD’s marketplace and seller-onboarding model; configure merchant/vendor onboarding and settlements; complete payments/KYC due diligence and legal/privacy/security review; build refunds, chargeback and late-payment reconciliation; add Redis-backed distributed rate limits, abuse/fraud controls, image upload scanning, shipping-carrier integration, notification delivery, DPDP-aligned retention/export/deletion, admin moderation/appeals, tax invoices, and SLO dashboards. Keep secrets in a managed vault, use TLS, and separate API and worker deployments. Do not put card or UPI credentials through this API.
-
-## Contributing
-
-CROWD accepts focused pull requests. Start with an open `Feature:` issue, comment before taking it, and submit a small PR that closes the issue. See [CONTRIBUTING.md](CONTRIBUTING.md), the [issue templates](.github/ISSUE_TEMPLATE), and [SECURITY.md](SECURITY.md) for development, review, and reporting guidance.
-
-## Performance testing
-
-Use the isolated PostgreSQL/API stack and bounded auction load runner described in [docs/performance-testing.md](docs/performance-testing.md). It refuses remote targets and keeps generated reports out of Git.
-
-## Roadmap
-
-The [GitHub issues](https://github.com/0xMudit/CROWD/issues) contain seven epics and the implementation stories beneath them. Begin with the web buyer journey, then move through seller trust, payments, event delivery, mobile, production safety, and the portfolio case study. Contributors can pick an unassigned issue; high-risk provider and privacy changes need a design comment before implementation.
-
-## Web client
-
-The React + Vite + TypeScript shell lives in `web/`. Start the API with Docker Compose, then run `cd web`, `npm ci`, and `npm run dev`. Set `VITE_API_BASE_URL` in `web/.env.local` when the API is not at `http://localhost:8000`. The access token stays in memory for the current tab; signing in again is required after a refresh.
+Built by [Muditya Raghav](https://github.com/0xMudit). Contributions are welcome. Start with the [contributor guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md). Released under the [MIT license](LICENSE).

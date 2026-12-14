@@ -1,5 +1,15 @@
 # CROWD auction load and recovery testing
 
+## Local contention check
+
+One run on 14 December 2026 used 100 synthetic buyers, 10 auctions and a maximum of 20 in-flight HTTP requests. The runner recorded **100 accepted bids, 136 conflict retries and zero final errors** in 46.074 seconds. Across all 10 auctions, accepted prices increased strictly and each recorded leader and price matched the highest accepted bid. The reported p95 was 43.93 seconds under concurrent local builds. This is a correctness check under resource contention. It does not establish production throughput or Vercel capacity.
+
+All simulated buyers share the loopback IP. A first run with 50 in-flight requests hit HTTP 429 responses at the normal 60 bids per minute limit. The isolated Compose file now sets a test-only limit of 5,000 per minute. The follow-up run used fewer in-flight requests as well. The application defaults and hosted service are unchanged.
+
+To repeat the second workload after the setup below, run
+
+    python backend/perf/run_auction_load.py --users 100 --auctions 10 --concurrency 20
+
 ## Isolated topology
 
 compose.perf.yaml creates a separate PostgreSQL 17 database named crowd_perf on host port 55432, an API on 18000, and a standalone settlement worker. It has its own Compose project and named volume; it does not mount or connect to the normal CROWD database. The load runner refuses remote hosts and refuses a database whose name is not exactly crowd_perf.

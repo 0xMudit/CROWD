@@ -2,6 +2,10 @@
 
 Thanks for helping build CROWD. The project is an India-first auction marketplace; auction fairness, privacy, and exact money handling matter in every contribution.
 
+## Choose the right application
+
+The hosted [practice demo](deploy/vercel/README.md) has its own API and web overrides. Check [sources.json](deploy/vercel/sources.json) before editing. Shared files affect both builds. Add new release files to the manifest and run the hosted build from a fresh staging directory. Keep credentials, local device logs, archives and build output out of commits.
+
 ## Pick work
 
 1. Browse the [open issues](https://github.com/0xMudit/CROWD/issues) and choose one that is not already assigned or in progress.
@@ -49,3 +53,5 @@ Before adding a third-party identity, payment, shipping, storage, or messaging p
 ## Code of conduct
 
 Be respectful, constructive, and open to different experience levels. Focus criticism on code and decisions. Harassment, discrimination, and deliberate disclosure of private information are not acceptable. Maintainers may edit, close, or remove contributions that violate these expectations.
+
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for the full policy.

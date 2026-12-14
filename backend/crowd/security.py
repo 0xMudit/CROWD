@@ -40,6 +40,17 @@ def create_access_token(user: User) -> str:
     )
 
 
+def decode_access_token(token: str) -> str:
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=["HS256"],
+        issuer=settings.jwt_issuer,
+        options={"require": ["exp", "iat", "sub", "iss"]},
+    )
+    return payload["sub"]
+
+
 def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),

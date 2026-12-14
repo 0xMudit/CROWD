@@ -1,0 +1,48 @@
+.item-page .auction-detail-info .auction-detail-seller {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:0 0 6px; line-height:1.4;
+}
+.item-page .auction-detail-info .auction-detail-seller button {
+  background:transparent; border:0; font-size:13px; padding:6px 0; margin-left:auto;
+  color:#a9ceff; height:auto; gap:3px;
+}
+.item-page .auction-detail-seller button[aria-expanded="true"] svg { transform:rotate(180deg) }
+.item-page .seller-public-profile { font-size:13px; background:#182437; border:1px solid #304158; border-radius:12px; line-height:1.5 }
+.item-page .seller-public-profile .seller-public-heading { flex-wrap:wrap; gap:4px }
+.item-page .seller-public-profile .seller-public-heading span { font-size:12px }
+.item-page .auction-detail-info .auction-detail-price {
+  margin:0; padding:12px 0 5px; gap:10px; border-bottom:0; border-color:#304056;
+}
+.item-page .auction-detail-info .auction-detail-price strong { font-variant-numeric:tabular-nums; line-height:1.2 }
+.item-page .auction-detail-info .auction-detail-price span:last-child { margin-left:auto }
+.item-page .lot-clock, .item-page .lot-clock strong {
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+}
+.item-page .lot-clock { justify-content:space-between; color:#bacbe3; margin:6px 0 10px; font-size:13px }
+.item-page .lot-clock strong { font-variant-numeric:tabular-nums; font-weight:650; color:#c5dcff }
+.item-page .lot-clock strong.ending { color:#ffd27a }
+.item-page .auction-detail-info .reserve-status { border-radius:8px; padding:8px 12px; line-height:1.5; font-size:12px; margin:0 }
+.item-page .auction-detail-info .bid-form { padding-top:12px; border-color:#304056; margin-top:12px; gap:8px }
+.item-page .auction-detail-info .bid-form > label { font-size:13px }
+.item-page .auction-detail-info .bid-input-row { border-radius:9px; height:44px }
+.item-page .auction-detail-info .bid-minimum { display:flex; align-items:center; flex-wrap:wrap; gap:4px }
+.item-page .auction-detail-info .bid-minimum button { margin-left:auto; font-weight:600; min-height:30px; background:transparent; color:#a6caff; border:0; cursor:pointer; text-decoration:underline; font-size:13px }
+.item-page .auction-detail-info .bid-safety-note { line-height:1.5; margin-top:2px; color:#b3c4db; font-size:12px }
+.item-page .lot-actions { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 0; }
+.item-page .lot-actions button {
+  flex:1 1 auto; gap:6px; color:#e4edff; background:#1b283b; border:1px solid #34435b;
+  border-radius:9px; font-size:13px; padding:0 8px; font-weight:600; height:41px;
+}
+.item-page .lot-actions button[aria-pressed="true"] svg { color:#ff879f }
+.item-page .lot-actions button:hover { background:#273956 }
+.item-page .lot-actions button:focus-visible { outline:2px solid #a6caff }
+.item-page .lot-actions button:disabled { opacity:.55 }
+.item-page .lot-feedback, .item-page .lot-manual { margin:10px 0 0; color:#addbc7; font-size:13px }
+.item-page .lot-manual { color:#f8d290 }
+.item-page .lot-manual input { color:#e7efff; background:#101823; width:100%; margin-top:6px }
+.item-page .lot-extras .auction-detail-description { margin-top:0 }
+.item-page .lot-extras .bid-history > p { font-size:13px }
+@media(max-width:360px) {
+  .item-page .lot-actions button { font-size:12px; gap:4px; padding:0 6px }
+  .item-page .lot-actions { gap:6px }
+  .item-page .auction-detail-info .auction-detail-price strong { font-size:22px }
+}
