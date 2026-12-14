@@ -1,3 +1,4 @@
+import BidExample from './BidExample'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Portfolio, ScreenTour } from './Portfolio'
@@ -31,4 +32,14 @@ it('links each gallery preview to the full image', () => {
     expect(screen.getByRole('img')).toHaveAttribute('src', path)
     expect(screen.getByRole('link', { name: /Open full screenshot/ })).toHaveAttribute('href', path)
   })
+})
+
+it('separates a stale bid, a replay and a changed request', () => {
+  render(<BidExample/>)
+  expect(screen.getByText(/Minimum changed/)).toBeVisible()
+  fireEvent.click(screen.getByText(/Asha retries/))
+  expect(screen.getByText(/Receipt replayed/)).toBeVisible()
+  fireEvent.click(screen.getByText(/Asha edits/))
+  expect(screen.getByText(/Key already used/)).toBeVisible()
+  expect(screen.getByText(/Recorded bids · 1/)).toBeVisible()
 })

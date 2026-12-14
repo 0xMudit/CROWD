@@ -4,10 +4,12 @@
 
 # CROWD · Two bids. One winner.
 
-**An India-first auction marketplace built with FastAPI, PostgreSQL, React and Expo.**<br>
-What happens when two buyers bid the same amount and the winner loses their connection?
+**Two buyers offer ₹2,000 for the same headphones. One loses the connection.**<br>
+Did the bid count? Should they try again? Who actually leads?
 
-[**Try the live demo**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Web & mobile tour**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**Interactive architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Engineering case study**](docs/case-study.md)
+CROWD is an auction marketplace for India built with React, React Native, FastAPI and PostgreSQL.
+
+[**Try the live demo**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Web & mobile tour**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**Interactive architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Try the bid example**](https://crowd-sand.vercel.app/docs#engineering)
 
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
@@ -17,7 +19,13 @@ What happens when two buyers bid the same amount and the winner loses their conn
 
 </div>
 
-## Try it in a minute
+## What problem does CROWD solve?
+
+A bidder needs to know whether an offer counted, even on an unreliable connection. A seller needs a single, explainable result when the clock runs out. CROWD gives each accepted bid a receipt, rechecks competing offers against one price and separates the current leader from the final winner.
+
+[See the decision sequence](docs/case-study.md#race-and-retry) · [Read the research Q&A](docs/research.md) · [Review a local load test](docs/performance-testing.md)
+
+## What can I try in one minute?
 
 Open the [marketplace](https://crowd-sand.vercel.app/). Choose **Try the demo** and pick a role. No email, wallet or payment details are required.
 
@@ -29,7 +37,7 @@ Open the [marketplace](https://crowd-sand.vercel.app/). Choose **Try the demo** 
 
 This is a public portfolio demo. Practice bids and listings use a shared database. Use fictional details and photos you can share publicly. No funds, tokens or goods change hands.
 
-## Web and mobile
+## What does it look like on web and mobile?
 
 <table>
 <tr><th width="58%">Web · Seller profile</th><th width="21%">Mobile · Explore</th><th width="21%">Mobile · Auction</th></tr>
@@ -42,18 +50,35 @@ This is a public portfolio demo. Practice bids and listings use a shared databas
 
 Select any screenshot to enlarge it. The mobile images show the [React Native client](mobile/) rendered with [Expo for web](docs/images/README.md). Native distribution and device testing remain separate milestones.
 
-## How a bid survives a retry
+## Did the ₹2,000 bid count?
 
-1. **Two buyers submit ₹2,000.** Each request includes a distinct idempotency key. The server works in integer paise to keep amounts exact.
-2. **One transaction locks the auction.** It checks the deadline, seller identity and minimum bid. The next transaction sees the committed price and must meet the new minimum.
-3. **The first buyer loses the response.** Retrying the same request with the original key recovers the recorded bid. The buyer cannot accidentally bid twice.
-4. **The clock runs out.** Settlement checks the reserve and records the outcome. A qualifying late bid can extend the deadline.
+Suppose Asha and Dev see the same minimum. Asha’s request locks the auction first. It commits, but the reply never reaches her phone.
 
-Read the [bid and settlement logic](backend/crowd/services.py), inspect the [concurrent minimum-bid test](backend/tests/test_marketplace.py) or follow the [sequence diagram](docs/case-study.md#race-and-retry).
+| What happens next? | What CROWD returns | What it means |
+| --- | --- | --- |
+| Dev offers ₹2,000 | HTTP 409 with a new minimum of ₹2,100 | Dev decides whether to raise his offer. |
+| Asha resends the same request and key | HTTP 201 with `replayed: true` | She gets the original receipt. There is still one bid. |
+| Asha reuses that key for ₹2,200 | HTTP 409 for a changed request | A new offer requires a new key. |
 
-**A measured result.** In an [isolated contention test](docs/performance-testing.md), 100 synthetic buyers competed across 10 auctions with up to 20 requests in flight. All 100 bids eventually succeeded after 136 conflict retries. Every recorded leader matched the highest accepted bid. The test measured correctness under contention. The slow p95 of 43.93 seconds leaves room for performance work.
+Asha leads. She wins only if no higher eligible bid arrives and the reserve is met at closing. Try all three outcomes in the [interactive example](https://crowd-sand.vercel.app/docs#engineering) or inspect the [transaction](deploy/vercel/backend/crowd/services.py) and [concurrency tests](backend/tests/test_marketplace.py).
 
-## System design
+## What did we learn from research?
+
+**Why extend a deadline?** [Roth and Ockenfels](https://www.cs.princeton.edu/courses/archive/spr04/cos444/papers/ockenfels_roth_2002.pdf) found more late bidding under eBay’s fixed close than under Amazon’s extension rule in the auctions they studied. CROWD gives competitors two more minutes after a qualifying late bid, with a default cap of three extensions. The best duration for this marketplace is still an open question.
+
+**Why can a retry be safe?** [Stripe’s engineering article](https://stripe.com/blog/idempotency) explains how a request can succeed while the response disappears. CROWD stores the receipt alongside the accepted bid. The retry key identifies the buyer’s intent. The [row lock](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS) handles different buyers competing for the same price.
+
+**What does a click tell us?** [Hu, Koren and Volinsky](https://yifanhu.net/PUB/cf.pdf) describe uncertainty in preferences inferred from behavior. CROWD’s [session ranking](mobile/shared/discovery.ts) gives a save more weight than a view. Buyers can clear the signals.
+
+**What could improve local discovery?** A buyer in Delhi might be closer to a seller in Noida than another seller across Delhi. [Uber’s H3 article](https://www.uber.com/in/en/blog/h3/) suggests an experiment with coarse pickup areas. Today the app filters by city. The [research notes](docs/research.md) explain how to test the idea before collecting any location data.
+
+## What did we measure?
+
+An [isolated local test](docs/performance-testing.md) ran 100 synthetic bidders over 10 auctions with up to 20 requests in flight. After 136 conflict retries, all 100 bids succeeded. Each leader and final price matched the highest bid.
+
+The slowest buyers still waited too long. The 95th percentile time to acceptance was **43.93 seconds**, including queueing and retries during other builds. [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) explains why slow requests deserve attention. The next test should isolate queue time, lock wait and service time. This run establishes no public traffic capacity.
+
+## How does the system fit together?
 
 ```mermaid
 flowchart LR
@@ -76,7 +101,7 @@ flowchart LR
 | Seller guidance | Closing-price regression uses synthetic training data. Category and risk checks are advisory. | [Pricing](backend/crowd/pricing.py) · [Local scoring](backend/crowd/ml.py) |
 | Public practice boundary | Wallet signatures authenticate accounts. Chat is participant-only and the admin demo is read-only. | [Wallet](deploy/vercel/backend/crowd/wallet.py) · [Community](deploy/vercel/backend/crowd/community.py) · [Storefront](deploy/vercel/backend/crowd/storefront.py) |
 
-## Run the project
+## How do I run it locally?
 
 The [hosted edition](deploy/vercel/README.md) contains the portfolio UI, wallet login, chat and seller profiles. The **local stack** is designed for repeatable auctions, order simulations and backend testing.
 
@@ -98,7 +123,7 @@ Open [localhost on port 8088](http://127.0.0.1:8088) and follow the [buyer and s
 | Reproduce bid contention in isolation | [Load testing and results](docs/performance-testing.md) |
 | Check what CI runs | [Backend](.github/workflows/backend.yml) · [Hosted build](.github/workflows/practice.yml) |
 
-## Project status
+## What remains before a commercial launch?
 
 CROWD demonstrates auctions and simulated fulfilment. Live payments, production logistics, signed mobile releases and high-traffic capacity validation remain outside the public demo. Follow the [issue tracker](https://github.com/0xMudit/CROWD/issues) for ongoing work.
 

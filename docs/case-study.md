@@ -2,6 +2,8 @@
 
 A bidder can lose connectivity after the database commits. A second buyer may submit the same minimum while a worker attempts to close the auction. The system must explain the outcome from committed state.
 
+[Research, worked examples and limitations](research.md) · [Interactive Q&A](https://crowd-sand.vercel.app/docs#engineering)
+
 ## Context
 
 ```mermaid
