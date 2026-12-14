@@ -42,7 +42,8 @@ jobs:
       - name: Wait for API and isolated PostgreSQL
         run: |
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:18000/health/ready >/dev/null; then
+            if docker compose -f compose.perf.yaml exec -T perf-postgres pg_isready -U crowd_perf -d crowd_perf >/dev/null \
+              && curl --fail --silent http://127.0.0.1:18000/health/live >/dev/null; then
               exit 0
             fi
             sleep 2
