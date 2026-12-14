@@ -2,6 +2,12 @@ import type { Auction } from './api'
 
 // A sparse feature space shared by listings and questions. No remote prompt or model service.
 const groups = [
+  'smartphone mobile phones phone मोबाइल फोन',
+  'laptop laptops notebook लैपटॉप',
+  'smartwatch smartwatches wearable fitness',
+  'speaker speakers स्पीकर',
+  'sofa couch सोफा', 'dumbbell dumbbells weights', 'sunglasses shades चश्मा',
+  'tablet tablets टैबलेट', 'jacket jackets जैकेट',
   'watch watches wristwatch timepiece ghadi ghadiyan घड़ी घडी घड़ियाँ',
   'headphones headphone earphones headset earbuds audio pods हेडफोन ईयरफोन',
   'shoes shoe sneakers trainers footwear jute joote जूते',

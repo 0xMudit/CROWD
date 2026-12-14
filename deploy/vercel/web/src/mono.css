@@ -64,3 +64,7 @@ html.dark ::selection { color:#fff; background:#555 }
   .utility-strip { flex-wrap:wrap; gap:4px 12px }
   .utility-strip span { flex:1; min-width:120px }
 }
+
+.draft-assist { padding:12px; border:1px solid #404040; border-radius:12px }
+.draft-assist button { border:0; background:white; color:#111; border-radius:20px; padding:10px 14px; font-weight:650; margin:3px }
+.draft-assist a { color:#abc7ff; text-decoration:underline }

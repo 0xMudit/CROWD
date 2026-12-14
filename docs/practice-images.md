@@ -18,3 +18,21 @@ Demo imagery from Unsplash and DummyJSON. These photos illustrate fictional item
 - [47.webp](https://cdn.dummyjson.com/product-images/home-decoration/table-lamp/1.webp)
 - [100.webp](https://cdn.dummyjson.com/product-images/mobile-accessories/apple-airpods/1.webp)
 - [142.webp](https://cdn.dummyjson.com/product-images/sports-accessories/cricket-ball/1.webp)
+
+## Additional practice products
+
+These 13 examples use the [Kolzsticks product catalog](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/products.json) and original sample images. CROWD supplies fictional auction prices in INR, cities and durations. No external API call is needed at runtime.
+
+- Catalog item 12 · [market-smartphone.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/smartphone.jpg)
+- Catalog item 14 · [market-laptop.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/laptop.jpg)
+- Catalog item 15 · [market-smartwatch.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/smartwatch.jpg)
+- Catalog item 16 · [market-tablet.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/tablet.jpg)
+- Catalog item 17 · [market-bluetooth-speaker.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/bluetooth-speaker.jpg)
+- Catalog item 20 · [market-action-camera.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/action-camera.jpg)
+- Catalog item 21 · [market-denim-jacket.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/denim-jacket.jpg)
+- Catalog item 24 · [market-leather-bag.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/leather-bag.jpg)
+- Catalog item 25 · [market-sunglasses.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/sunglasses.jpg)
+- Catalog item 31 · [market-sofa.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/sofa.jpg)
+- Catalog item 34 · [market-cookware.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/cookware.jpg)
+- Catalog item 42 · [market-dumbbells.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/dumbbells.jpg)
+- Catalog item 49 · [market-yoga-mat.jpg](https://github.com/Kolzsticks/Free-Ecommerce-Products-Api/blob/88c079efdcb640c0b217d2e9272ace34f63207aa/main/images/products/yoga-mat.jpg)

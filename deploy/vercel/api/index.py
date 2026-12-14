@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"backend"))
 os.environ.update(APP_ENV="practice", SIMULATE_CHECKOUT="true",ALLOW_DEV_VERIFICATION_CODES="false",SETTLEMENT_WORKER_ENABLED="false",OUTBOX_PUBLISHER_ENABLED="false",JWT_ACCESS_TTL_MINUTES="180",CORS_ORIGINS="",DATABASE_URL=os.environ["CROWD_DATABASE_URL"])
-from crowd.practice import app as practice, generate, Batch
+from crowd.practice import app as practice, generate, Batch, LOTS
 from crowd.models import User, Auction, AuctionStatus, now_utc
 from crowd.database import SessionLocal
 from crowd.services import close_due_auctions, expire_unpaid_orders
@@ -22,7 +22,7 @@ def tick(force):
         with SessionLocal() as db:
             close_due_auctions(db,limit=64)
             expire_unpaid_orders(db,limit=64)
-            if db.scalar(select(func.count()).select_from(Auction).join(User,User.id==Auction.seller_id).where(User.email=="studio@example.com",Auction.status==AuctionStatus.ACTIVE,Auction.end_at>now_utc()))<16:
+            if db.scalar(select(func.count()).select_from(Auction).join(User,User.id==Auction.seller_id).where(User.email=="studio@example.com",Auction.status==AuctionStatus.ACTIVE,Auction.end_at>now_utc()))<len(LOTS):
                 db.execute(select(func.pg_advisory_xact_lock(672991)))
                 seller=db.scalar(select(User).where(User.email=="studio@example.com"))
                 if not seller:
