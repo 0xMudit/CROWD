@@ -14,6 +14,7 @@
 
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
+[![Mobile client checks](https://github.com/0xMudit/CROWD/actions/workflows/mobile.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/mobile.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-5475cb)](LICENSE)
 
 </div>
@@ -63,6 +64,8 @@ Practice accounts share a database. Use fictional details and photos you can sha
 </table>
 
 The [mobile client](mobile/) uses React Native. These [Expo web captures](docs/images/README.md) show its screens. Native distribution and device testing remain separate milestones.
+
+The mobile workflow runs TypeScript and ESLint checks on each mobile change. It does not build a signed app or replace Android/iOS device testing.
 
 ## How does CROWD work?
 
