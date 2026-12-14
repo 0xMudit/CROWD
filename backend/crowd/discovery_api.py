@@ -9,7 +9,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
 from prometheus_client import Counter as MetricCounter
 from pydantic import BaseModel, Field, StrictBool
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from crowd.config import settings
@@ -82,7 +82,7 @@ def vector(a):
     return {k: v / norm for k, v in result.items()}
 
 
-def rank(candidates, history, diversify=False):
+def rank(candidates, history, diversify=False, collaborative=None):
     # Rocchio relevance feedback. Learn a preference vector from positive and negative examples.
     profile = Counter()
     seen = set()
@@ -90,11 +90,22 @@ def rank(candidates, history, diversify=False):
         seen.add(a.id)
         profile.update({k: v * strength for k, v in vector(a).items()})
     scored = []
+    content_scores = []
     for a in candidates:
         if a.id in seen:
             continue
         score = sum(profile[k] * v for k, v in vector(a).items())
-        scored.append((score, a))
+        content_scores.append((score, a))
+    max_content = max((abs(score) for score, _ in content_scores), default=0) or 1
+    max_collaborative = max((collaborative or {}).values(), default=0) or 1
+    for content_score, a in content_scores:
+        social_score = (collaborative or {}).get(a.id, 0) / max_collaborative
+        blended = (
+            0.7 * content_score / max_content + 0.3 * social_score
+            if collaborative
+            else content_score
+        )
+        scored.append((blended, a, content_score, social_score))
     scored.sort(key=lambda pair: -pair[0])
     if diversify:
         counts = Counter()
@@ -114,10 +125,49 @@ def rank(candidates, history, diversify=False):
             "city": a.city,
             "price_paise": a.current_bid_paise or a.starting_price_paise,
             "end_at": a.end_at,
-            "reason": "Similar to your activity" if score > 0 else "Ending soon",
+            "reason": (
+                "Popular with similar shoppers"
+                if social_score >= 0.5 and collaborative
+                else "Matches your activity"
+                if content_score > 0
+                else "Ending soon"
+            ),
         }
-        for score, a in scored[:6]
+        for score, a, content_score, social_score in scored[:6]
     ]
+
+
+def collaborative_scores(db, user_id, history, now):
+    history_ids = {item.id for item, _ in history}
+    if not history_ids:
+        return {}
+    since = now - timedelta(days=30)
+    neighbors = (
+        select(UserEvent.user_id)
+        .join(DiscoveryConsent, DiscoveryConsent.user_id == UserEvent.user_id)
+        .where(
+            UserEvent.auction_id.in_(history_ids),
+            UserEvent.user_id != user_id,
+            UserEvent.created_at >= since,
+            UserEvent.event_type.in_(("detail_view", "watch_add", "bid")),
+        )
+        .distinct()
+    )
+    rows = db.execute(
+        select(UserEvent.auction_id, func.count(func.distinct(UserEvent.user_id)))
+        .join(DiscoveryConsent, DiscoveryConsent.user_id == UserEvent.user_id)
+        .where(
+            UserEvent.user_id.in_(neighbors),
+            UserEvent.auction_id.is_not(None),
+            UserEvent.auction_id.not_in(history_ids),
+            UserEvent.created_at >= since,
+            UserEvent.event_type.in_(("detail_view", "watch_add", "bid")),
+        )
+        .group_by(UserEvent.auction_id)
+        .order_by(func.count(func.distinct(UserEvent.user_id)).desc())
+        .limit(500)
+    )
+    return {auction_id: count for auction_id, count in rows}
 
 
 @router.put("/preferences")
@@ -170,11 +220,9 @@ def picks(db: Session = Depends(get_db), user: User = Depends(current_user)):
         if k in SIGNALS
     ]
     variant = "variety" if user.id.int % 2 else "relevance"
-    items = rank(
-        db.scalars(live().where(Auction.seller_id != user.id).limit(500)),
-        history,
-        variant == "variety",
-    )
+    candidates = list(db.scalars(live().where(Auction.seller_id != user.id).limit(500)))
+    social = collaborative_scores(db, user.id, history, now)
+    items = rank(candidates, history, variant == "variety", social)
     if items and (not consent.served_at or consent.served_at < now - timedelta(days=30)):
         locked = db.scalar(
             select(DiscoveryConsent)
