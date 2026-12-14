@@ -18,6 +18,12 @@ The table summarizes the three saved successful reports. A later rate-limited at
 
 The machine-readable snapshot omits generated IDs and connection details. For each workload the runner verified rising accepted bids, matching prices and matching leaders. CI counts are a separate dated snapshot. Each suite links to the corresponding GitHub run.
 
+## GitHub-hosted isolated reference run
+
+The manual [GitHub Actions run](https://github.com/0xMudit/CROWD/actions/runs/49242200716) exercised 100 synthetic bidders across 10 auctions with at most 20 in-flight bid requests. It accepted **100 bids**, recorded **133 conflict retries** and **zero errors** in 1.752 seconds. Observed accepted-bid throughput was 57.08/sec; p50 was 1.004 seconds and p95 was 1.730 seconds. All 10 auction leader and price invariants held. Download the run's `auction-load-report` artifact for the machine-readable result.
+
+This is one run on GitHub's shared `ubuntu-latest` runner. Treat its latency and throughput as a reproducibility example, not a capacity promise or a comparison with the local Windows runs above. Repeat the workflow with the same workload before comparing changes.
+
 ## Local contention check
 
 One run on 14 December 2026 used 100 synthetic buyers, 10 auctions and a maximum of 20 in-flight HTTP requests. The runner recorded **100 accepted bids, 136 conflict retries and zero final errors** in 46.074 seconds. Across all 10 auctions, accepted prices increased strictly and each recorded leader and price matched the highest accepted bid. The reported p95 was 43.93 seconds under concurrent local builds. This is a correctness check under resource contention. It does not establish production throughput or Vercel capacity.
