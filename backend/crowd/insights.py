@@ -87,6 +87,11 @@ def signals(count, unique, top, seconds):
     return reasons
 
 
+def coordinated_activity(shared_lots, paired_bids):
+    """Return whether repeated overlap is worth a moderator review."""
+    return shared_lots >= 3 and paired_bids >= 6
+
+
 def velocity_limit(samples):
     """Robust reference distribution of bids per bidder per lot."""
     if len(samples) < 20:

@@ -251,7 +251,13 @@ export function ReviewDesk({ open }: Open) {
                             {row.reasons.join(" · ")}
                         </p>
                     ))}
-                    <h3>First recommendations opened within 24 hours</h3>
+                    <h3>Repeated bidder overlap · last 30 days</h3>
+                      <p>Accounts appeared together on at least three lots from one seller. References are pseudonymous. Review context before taking action.</p>
+                      {!data.relationships.length&&<p>No repeated bidder pairs found.</p>}
+                      {data.relationships.map(row=><p key={row.seller_ref+row.bidder_refs.join('-')}>
+                        Seller {row.seller_ref} · bidders {row.bidder_refs.join(' and ')} · {row.shared_lots} shared lots · {row.paired_bids} paired bids · {row.signal}
+                      </p>)}
+                      <h3>First recommendations opened within 24 hours</h3>
                     {data.experiment.map((x) => (
                         <p key={x.variant}>
                             {x.variant} · {x.opened} of {x.accounts} accounts
