@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, type Auction } from '../lib/api';
+import { ApiError, api, publicPractice, type Auction } from '../lib/api';
 import AuctionBrowser from './AuctionBrowser';
 import BuyerActivity from './BuyerActivity';
 
@@ -108,21 +108,27 @@ describe('AuctionBrowser', () => {
     fireEvent.change(screen.getByLabelText('Seller rating'), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('Review (optional)'), { target: { value: 'Arrived safely.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit rating' }));
-    await screen.findByText('Rating submitted for moderation.');
+    await screen.findByText(publicPractice ? 'Your practice review is published.' : 'Rating submitted for moderation.');
     expect(submit).toHaveBeenCalledWith('order-12345678', 4, 'Arrived safely.');
   });
 
   it('applies search and category filters, resets page, and updates shareable URL', async () => {
     const request = vi.spyOn(api, 'auctions').mockResolvedValue(page);
     window.history.replaceState(null, '', '/?page=3');
-    render(<AuctionBrowser categories={['collectibles']} isAuthenticated={false} onSignIn={vi.fn()} />);
+    const { container } = render(<header />);
+    render(<AuctionBrowser searchHost={container} categories={['collectibles']} isAuthenticated={false} onSignIn={vi.fn()} />);
+    expect(screen.queryByRole('region', { name: 'CROWD highlights' })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Search auctions'), { target: { value: 'radio' } });
-    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Pune' } });
     fireEvent.submit(screen.getByRole('search'));
+    await waitFor(() => expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'radio', page: 1 })));
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Pune' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'radio', city: 'Pune', page: 1 })));
     fireEvent.click(screen.getByRole('button', { name: 'collectibles' }));
     await waitFor(() => expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'collectibles', page: 1 })));
+    expect(screen.queryByRole('region', { name: 'CROWD highlights' })).not.toBeInTheDocument();
     expect(window.location.search).toContain('q=radio');
     expect(window.location.search).toContain('category=collectibles');
     expect(window.location.search).not.toContain('page=3');

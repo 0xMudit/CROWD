@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, hasAccessToken, setAccessToken } from './api';
+import { ApiError, api, publicPractice, hasAccessToken, setAccessToken } from './api';
 
 afterEach(() => {
   setAccessToken(null);
@@ -36,7 +36,8 @@ describe('CROWD API client', () => {
 
     await api.auctions({ q: '  radio  ', category: 'collectibles', city: '', ending_before: '2026-12-11T12:00:00.000Z', page: 2, page_size: 12 });
 
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:8000/v1/auctions?q=++radio++&category=collectibles&ending_before=2026-12-11T12%3A00%3A00.000Z&page=2&page_size=12');
+    const origin = publicPractice || import.meta.env.VITE_PRIVATE_BETA === 'true' ? '' : 'http://localhost:8000';
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(origin + '/v1/auctions?q=++radio++&category=collectibles&ending_before=2026-12-11T12%3A00%3A00.000Z&page=2&page_size=12');
   });
 
   it('surfaces the structured marketplace error message and details', async () => {
