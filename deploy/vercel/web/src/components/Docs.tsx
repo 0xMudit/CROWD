@@ -1,3 +1,4 @@
+import { ScaleLab } from './ScaleLab'
 import Evidence, { Diagram } from './Evidence'
 import { PictureStory, TopicPicture } from './PictureGuide'
 import BidExample from './BidExample'
@@ -13,6 +14,16 @@ const topics=[
   ['Which role should I try first?','Open Sign in. Choose Buyer demo to try bidding, Seller demo to list an item, or Admin demo for a read-only view of activity and model results. You can browse without signing in.'],
   ['How can I try both sides of an auction?','Open separate browser profiles for a seller and a buyer. Publish a sample listing as the seller. Copy its link and open it as the buyer. Place a practice bid and check the seller’s listings.'],
   ['What is simulated?','Bids change the shared leaderboard and create practice orders. Member listings and photos are public, but all sales are simulated. No money, tokens or goods change hands.']
+ ]],
+ ['scale','Scaling to 1M',ChartColumn,'A million people can browse different products. What happens when they all want the same pair of headphones? Change the traffic mix and follow each request.','Explore architecture','/architecture#scale',[
+   ['Is concurrency the same as requests per second?', 'Concurrency counts work in progress. Throughput counts completions per second. In a stable system, Little’s law relates average concurrency to throughput times mean time in the system. Holding one million requests in flight at a mean of two seconds would require 500,000 completions per second. That is a sizing example, not a forecast.'],
+   ['What would the read path look like?', 'Serve images from a CDN. Give only public catalog responses short cache lifetimes, keyed by query, sort, filters and page. Collapse identical refreshes into one request. Feed a search index from committed changes and measure indexing delay. A stale listing must never authorize a bid.'],
+   ['Where do writes go?', 'After authentication and admission checks, route by auction ID to one authoritative writer. Keep the auction, bid history and retry records on a consistent transaction boundary. Preserve the buyer’s idempotency key scope across partitions. Use a fencing token during failover so an old owner cannot accept writes after ownership changes.'],
+   ['What if every buyer wants the same listing?', 'Sharding helps separate auctions. A single price still needs a serial decision. If a lock were held for 10 ms per decision, even an ideal single lane could handle only 100 decisions a second. Measure actual lock time. Limit waiting, report overload clearly and let buyers choose whether to retry.'],
+   ['What happens to the database during a surge?', 'Bound API concurrency and database sessions per partition. Reserve a share for bids and settlement. Shed optional ranking work when queues fill. Reject excess requests before they take a connection, with a retry delay. Track pool wait, row lock time, conflict rate, retry volume and tail latency separately.'],
+   ['How do we know an order is safe?', 'CROWD creates practice orders. A paid launch would require verified payment callbacks, a durable ledger, reconciliation and refund tests. Test duplicate and delayed events as well as out-of-order delivery. Never infer payment from a browser redirect.'],
+   ['How would we prove the target?', 'Use an isolated production-sized environment with distributed load generators. Increase traffic in stages, record actual in-flight requests at the edge and origin, then hold the peak. Separate reads from writes, repeat with a cold cache, concentrate bids on one listing and fail over a writer. Include rejected requests and client timeouts.'],
+   ['What would count as a pass?', 'Set a latency budget and an error budget per operation before the test. Publish offered and completed rates, queue depths, p50, p95 and p99, rejection counts and recovery time. Verify monotonic accepted prices, one receipt per retry key and at most one order per lot. Reject any run that loses an acknowledged bid, even if its latency looks good.']
  ]],
  ['engineering','Engineering Q&A',Layers,'Follow two competing bids from the first tap through settlement. Explore what the research suggests and what the code actually does.','See the architecture','/architecture',research.map(r=>[r.q,r.a,r.lesson,r.trade] as const)],
  ['results','Test results',ChartColumn,'See which checks passed, how long buyers waited and what three local load tests tell us about competing bids.','Explore the architecture','/architecture',[
@@ -128,13 +139,21 @@ export default function Docs(){
  <a href={url}>{action}<ArrowRight size={17}/></a>
  </div><TopicPicture topic={id}/></div>}
  {id==='engineering'&&<><BidExample/><Diagram type="bid-flow"/></>}
+ {id==='scale'&&<ScaleLab guide/>}
  {id==='results'&&<Evidence/>}
+ {['start','engineering','results'].includes(id)&&<a className="scale-link" href="#scale">Explore the 1M request design target <ArrowRight size={17}/></a>}
  {id==='developers'&&<Diagram type="architecture"/>}
  {id==='start'&&<ScreenTour/>}
  {sections.map(([heading,copy],i)=><section key={heading}><h2>{heading}</h2><p>{copy}</p>
  {id==='engineering'&&<ResearchAnswer index={i}/>}
  {id==='bidding'&&i===1&&<Calculator/>}
  {id==='developers'&&i===1&&<a href="/v1/auctions?max_price=2000&sort=price_asc&page_size=5" target="_blank" rel="noreferrer">Open example JSON ↗</a>}</section>)}
+ {id==='scale'&&<div className="source-links">
+   <a href="https://doi.org/10.1287/opre.9.3.383">Little’s law ↗</a>
+   <a href="https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS">PostgreSQL row locks ↗</a>
+   <a href="https://sre.google/sre-book/handling-overload/">Google SRE on overload ↗</a>
+   <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">AWS on retries ↗</a>
+ </div>}
  <div className="trail">{topics.map(([k,name],i)=>Math.abs(i-topics.indexOf(topic))===1&&<a key={k} href={'#'+k}>{i<topics.indexOf(topic)?'← '+name:name+' →'}</a>)}</div>
  </article>}
  </main></div><Footer/></>

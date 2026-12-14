@@ -1,16 +1,16 @@
 .screen-picker,.tour-links,.tour-links a { display:flex; align-items:center; gap:8px }
 .screen-picker,.tour-links { flex-wrap:wrap; margin-top:20px }
 .tour .tour-links a, .manual .screen-picker button {
-  margin:0; color:#ebf3ff; background:#14243b; font:650 14px var(--font-sans);
-  border:1px solid #415471; border-radius:9px; min-height:42px; padding:10px 15px; cursor:pointer;
+  margin:0; color:#ffffff; background:#1f1f1f; font:650 14px var(--font-sans);
+  border:1px solid #585858; border-radius:9px; min-height:42px; padding:10px 15px; cursor:pointer;
 }
 
-.tour a:hover,.manual .screen-picker button:hover { border-color:#acccff; filter:brightness(1.12) }
+.tour a:hover,.manual .screen-picker button:hover { border-color:#d0d0d0; filter:brightness(1.12) }
 .tour .tour-links { margin:12px 0 25px }
 .tour h2 { margin-bottom:12px }
 .tour .screen-picker { margin-top:8px }
-.manual .screen-picker button[aria-pressed=true] { color:#ffda90; border-color:#ffc966; background:#ffcb6512 }
-.tour figure { margin:16px 0 20px; padding:12px; border-radius:14px; background:#111d33; border:1px solid #34476a }
+.manual .screen-picker button[aria-pressed=true] { color:#ffffff; border-color:#ffffff; background:#ffffff12 }
+.tour figure { margin:16px 0 20px; padding:12px; border-radius:14px; background:#191919; border:1px solid #484848 }
 .tour img { display:block; width:100%; height:auto; margin:auto; border-radius:8px }
 .tour .phone-shot { max-height:560px; width:auto; max-width:100% }
 .tour figcaption { padding:12px 6px 2px; font-size:14px }

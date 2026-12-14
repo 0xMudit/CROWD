@@ -1,34 +1,34 @@
 /* Native auction pages share the marketplace header and footer. */
 .shelves .product .bid-now{display:flex;align-items:center;justify-content:center}
-.shelves .product h2 a:hover{text-decoration:underline;color:#bad6ff}
+.shelves .product h2 a:hover{text-decoration:underline;color:#d8d8d8}
 .shelves .product a:focus-visible{outline-offset:-3px}
 .site-shell .item-page{
  max-width:1250px;width:92%;margin:0 auto 56px;min-height:62vh;
- color:#f4f7ff;font:15px/1.55 var(--font-sans)
+ color:#ffffff;font:15px/1.55 var(--font-sans)
 }
-.item-crumbs{display:flex;align-items:center;gap:12px;padding:22px 0;color:#8091a8;font-size:14px}
-.item-crumbs a{color:#c3d5f2;text-transform:capitalize;white-space:nowrap}
+.item-crumbs{display:flex;align-items:center;gap:12px;padding:22px 0;color:#909090;font-size:14px}
+.item-crumbs a{color:#d8d8d8;text-transform:capitalize;white-space:nowrap}
 .item-crumbs a:hover{text-decoration:underline}
-.item-crumbs span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#a7b4c9}
+.item-crumbs span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8b8b8}
 .site-shell .item-page .auction-detail-layout{
  display:grid;grid-template-columns:minmax(0,1.3fr) minmax(355px,1fr);
  grid-template-rows:auto 1fr;gap:22px 32px;align-items:start;background:transparent
 }
 .site-shell .item-page .auction-detail-gallery{grid-area:1/1;padding:0;background:none}
 .site-shell .item-page .auction-detail-main-image{
- height:clamp(350px,37vw,535px);border-radius:18px;background:#101825;
- border:1px solid #28354a;overflow:hidden
+ height:clamp(350px,37vw,535px);border-radius:18px;background:#131313;
+ border:1px solid #383838;overflow:hidden
 }
 .site-shell .item-page .auction-detail-main-image img{object-fit:contain}
 .item-page .auction-detail-thumbs button{padding:2px;border-radius:10px;border:2px solid transparent;overflow:hidden;height:auto}
-.item-page .auction-detail-thumbs button[aria-pressed=true]{border-color:#ffcb65}
+.item-page .auction-detail-thumbs button[aria-pressed=true]{border-color:#ffffff}
 .item-page .auction-detail-thumbs img{border-radius:7px}
 .site-shell .item-page .auction-detail-info,.site-shell .item-page .lot-extras{
- background:#131d2d;border:1px solid #2a374c;border-radius:18px;padding:clamp(20px,2.2vw,32px)
+ background:#181818;border:1px solid #383838;border-radius:18px;padding:clamp(20px,2.2vw,32px)
 }
 .site-shell .item-page .auction-detail-info{grid-area:1/2/3/3;min-width:0}
 .site-shell .item-page .lot-extras{grid-area:2/1;min-width:0}
-.item-page .auction-detail-info .eyebrow{font-size:13px;color:#a6c9ff;letter-spacing:.04em;margin:0}
+.item-page .auction-detail-info .eyebrow{font-size:13px;color:#d0d0d0;letter-spacing:.04em;margin:0}
 .item-page h1{font-size:clamp(28px,2.65vw,42px);line-height:1.15;letter-spacing:-.045em;margin:9px 0 14px}
 .item-page .lot-extras>h2,.item-page .bid-history h3{margin:0 0 8px;font-size:20px;letter-spacing:-.025em}
 .site-shell .item-page .auction-detail-description{font:15px/1.7 var(--font-sans);margin:0 0 12px}
@@ -36,7 +36,7 @@
 .item-page .bid-history li strong,.item-page .bid-history li small,.item-page .bid-history li time,.item-page .bid-history h3 span{font-size:13px}
 .site-shell .item-page .auction-detail-info .auction-detail-seller{font-size:14px;gap:7px;margin-bottom:12px}
 .item-page .auction-detail-info .chat-action,.item-page .manage-item{min-height:44px;margin:14px 0;font-size:15px}
-.item-page .manage-item{display:flex;align-items:center;color:#ffcb65;font-weight:650}
+.item-page .manage-item{display:flex;align-items:center;color:#ffffff;font-weight:650}
 .site-shell .item-page .auction-detail-info .auction-detail-price{margin-top:20px;padding:18px 0 4px}
 .site-shell .item-page .auction-detail-price strong{font-size:31px}
 .site-shell .item-page .auction-detail-info .bid-form{margin-top:18px;padding-top:18px;gap:11px}

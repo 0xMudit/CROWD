@@ -1,6 +1,6 @@
 .manual .guide-scene {
   width:100%; aspect-ratio:1; overflow:hidden; position:relative; isolation:isolate;
-  background:#162440; border-radius:14px; align-self:center;
+  background:#202020; border-radius:14px; align-self:center;
 }
 .manual .guide-scene img {
   position:absolute; display:block; max-width:none; width:202%; height:202%; left:-.5%; top:-.5%;
@@ -9,10 +9,10 @@
 .manual .guide-scene:is([data-scene="2"],[data-scene="3"]) img { top:-101.5% }
 .story {
   display:grid; align-items:center; grid-template-columns:1.23fr 1fr; gap:18px;
-  background:linear-gradient(118deg,#142239 0%,#111e34 47%,#224482 110%);
-  border:1px solid #34517b; border-radius:22px; padding:18px;
+  background:linear-gradient(118deg,#1d1d1d 0%,#191919 47%,#484848 110%);
+  border:1px solid #505050; border-radius:22px; padding:18px;
 }
-.manual .story > .guide-scene { grid-area:1/2; box-shadow:0 12px 30px #070e1b55 }
+.manual .story > .guide-scene { grid-area:1/2; box-shadow:0 12px 30px #09090955 }
 .story-copy { padding:10px 4px 10px 14px; display:flex; flex-direction:column; align-self:stretch; justify-content:center }
 .manual .story h1 { font-size:clamp(30px,3.15vw,46px); line-height:1.09; letter-spacing:-.047em; font-weight:780; margin:12px 0 14px }
 .manual .story small { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.12em }
@@ -22,31 +22,31 @@
 }
 .story-progress { margin-top:10px; gap:6px }
 .manual .story-progress button { display:grid; place-items:center; padding:0; border:0; height:34px; width:32px; background:transparent; margin:0 }
-.manual .story-progress button::before { content:""; background:#496181; width:100%; height:4px; border-radius:3px }
-.manual .story-progress button[aria-pressed=true]::before { background:#ffce70 }
+.manual .story-progress button::before { content:""; background:#606060; width:100%; height:4px; border-radius:3px }
+.manual .story-progress button[aria-pressed=true]::before { background:#ffffff }
 .manual .story-progress button:hover::before { background:#fff }
 .manual .story-controls button, .manual .story-quiz button { margin:4px 0 0; min-height:44px; padding:10px 14px }
-.manual .story-controls button:first-child,.manual .story-quiz button[aria-pressed=false] { border:1px solid #51719d; background:#142139; color:#dce9ff }
+.manual .story-controls button:first-child,.manual .story-quiz button[aria-pressed=false] { border:1px solid #707070; background:#1d1d1d; color:#ffffff }
 .manual .story-controls button:disabled { opacity:.42; cursor:default }
 .manual .story-controls button:hover:not(:disabled),.manual .story-quiz button:hover { filter:brightness(1.1) }
 .manual .story-links { justify-content:space-between; flex-wrap:wrap; gap:4px 16px; margin-top:10px }
-.manual .story-links a { color:#a9ceff; font-size:14px; font-weight:650; min-height:42px; gap:6px }
-.manual .story-quiz { background:#121f35; border-radius:16px; margin-top:16px; border:1px solid #354967; padding:20px }
+.manual .story-links a { color:#d0d0d0; font-size:14px; font-weight:650; min-height:42px; gap:6px }
+.manual .story-quiz { background:#1a1a1a; border-radius:16px; margin-top:16px; border:1px solid #484848; padding:20px }
 .manual .story-quiz h2 { margin:0 }
-.manual .story-quiz p[role=status]:not(:empty) { margin:14px 0 0; color:#b3daff }
+.manual .story-quiz p[role=status]:not(:empty) { margin:14px 0 0; color:#d8d8d8 }
 .manual .picture-guides { margin:24px 0 36px }
 .manual .picture-guides h2 { margin-bottom:17px }
 .picture-guides > div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px }
-.manual .picture-guides a { display:block; border-radius:16px; border:1px solid #304563; background:#121f33; overflow:hidden }
+.manual .picture-guides a { display:block; border-radius:16px; border:1px solid #484848; background:#1a1a1a; overflow:hidden }
 .manual .picture-guides .guide-scene { border-radius:0 }
-.manual .picture-guides a:hover { border-color:#89baff; text-decoration:none }
+.manual .picture-guides a:hover { border-color:#c0c0c0; text-decoration:none }
 .manual .picture-guides span { display:block; padding:11px 13px 15px }
-.manual .picture-guides small { font-size:10px; letter-spacing:.09em; color:#9ec5ff; text-transform:uppercase; margin-bottom:4px }
+.manual .picture-guides small { font-size:10px; letter-spacing:.09em; color:#c8c8c8; text-transform:uppercase; margin-bottom:4px }
 .manual .picture-guides strong { justify-content:space-between; gap:4px; color:white; font-size:15px; line-height:1.4 }
-.manual .picture-guides strong svg { flex:none; color:#92bdff }
+.manual .picture-guides strong svg { flex:none; color:#c0c0c0 }
 .manual .guide-intro:has(.guide-scene) { display:grid; grid-template-columns:1.55fr 1fr; gap:26px; align-items:center; padding:24px }
 .manual .guide-intro:has(.guide-scene) h1 { font-size:clamp(30px,3vw,44px); line-height:1.12 }
-.manual :is(button,a):focus-visible { outline:3px solid #ffe19f; outline-offset:3px }
+.manual :is(button,a):focus-visible { outline:3px solid #ffffff; outline-offset:3px }
 @media(min-width:831px) and (max-width:1090px) {
   .manual main { gap:3vw; grid-template-columns:210px minmax(0,1fr) }
   .manual .story-copy { padding-left:0 }
@@ -81,8 +81,8 @@
   .manual .picture-guides strong svg { display:none }
 }
 
-.manual .scene-label { position:absolute; inset:auto 0 0; background:linear-gradient(transparent,#061021df 58%,#050d19f7); padding:24% 6% 6% }
-.manual .scene-label small { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:#ffd06e }
+.manual .scene-label { position:absolute; inset:auto 0 0; background:linear-gradient(transparent,#0b0b0bdf 58%,#070707f7); padding:24% 6% 6% }
+.manual .scene-label small { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:#ffffff }
 .manual .scene-label strong { display:block; color:#fff; font-size:clamp(17px,1.55vw,24px); line-height:1.2; margin-top:5px; letter-spacing:-.03em }
 @media(max-width:540px) { .manual .story-links { gap:0 10px; justify-content:flex-start } .manual .story-links a { font-size:12px } }
 
