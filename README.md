@@ -102,6 +102,8 @@ In the default scenario, 98% of one million outstanding requests are public read
 
 **Yes, in these three local runs.** The runner checked that accepted prices rose strictly and that each auction’s leader and price matched the highest bid. In the busiest single listing, 40 synthetic buyers generated 759 retries. The test script automatically increased offers. Real buyers decide whether to pay more.
 
+We also ran [100 synthetic bidders on an isolated GitHub-hosted stack](https://github.com/0xMudit/CROWD/actions/runs/49242200716): 100 accepted bids, zero errors, all auction invariants held. Its measured 57 bids/sec is a shared-runner observation, not a production capacity claim. [Read the run details and download the JSON report](docs/performance-testing.md#github-hosted-isolated-reference-run).
+
 **Where is the bottleneck?** The slowest run had a 95th percentile time to acceptance of 43.93 seconds. Other builds were competing for resources. The timer includes queueing and retries, so these numbers cannot isolate database time or establish public traffic capacity.
 
 [Compare the runs](https://crowd-sand.vercel.app/docs#results) · [Method and limitations](docs/performance-testing.md) · [Chart data](docs/metrics.json) · [Test runner](backend/perf/run_auction_load.py)

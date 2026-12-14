@@ -87,5 +87,28 @@
       },
       "verifiedAuctions": 10
     }
-  ]
+  ],
+  "githubActionsWorkload": {
+    "run": "49242200716",
+    "date": "2026-12-14",
+    "runner": "ubuntu-latest (shared GitHub-hosted runner)",
+    "bidders": 100,
+    "auctions": 10,
+    "maxInFlightRequests": 20,
+    "elapsedSeconds": 1.752,
+    "acceptedBidThroughputPerSecond": 57.08,
+    "latencyMs": {
+      "p50": 1003.85,
+      "p95": 1729.81,
+      "p99": 1739.72,
+      "max": 1742.56
+    },
+    "outcomes": {
+      "accepted": 100,
+      "conflictRetries": 133,
+      "transportRetries": 0,
+      "errors": 0
+    },
+    "allAuctionInvariantsHold": true
+  }
 }
