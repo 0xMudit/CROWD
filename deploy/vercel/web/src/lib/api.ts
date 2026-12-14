@@ -266,7 +266,7 @@ export async function request<T>(
 export type Suggestion = { id:string; title:string; image_urls:string[]; price_paise:number; reason:string; end_at:string };
 export type Insight = {gross_paise:number;paid:number;ended:number;bids:number;bidders:number;live_saves:number;categories:{category:string;bids:number}[]};
 export type Match = {id:string;title:string;city:string;price_paise:number;image_urls:string[]};
-export type Review = {example:string[];registry:{name:string;version:number;run:string;training:number;holdout:number};flags:{auction_id:string;bids:number;bidders:number;reasons:string[]}[];relationships:{seller_ref:string;bidder_refs:string[];shared_lots:number;paired_bids:number;signal:string}[];experiment:{variant:string;accounts:number;opened:number}[];synthetic_mae_paise:Record<string,number>};
+export type Review = {example:string[];registry:{name:string;version:number;run:string;training:number;holdout:number};flags:{auction_id:string;bids:number;bidders:number;reasons:string[]}[];relationships:{seller_ref:string;bidder_refs:string[];shared_lots:number;paired_bids:number;signal:string}[];experiment:{variant:string;accounts:number;opened:number}[];synthetic_mae_paise:Record<string,number>;synthetic_p90_error_paise:Record<string,number>;synthetic_holdout_coverage:Record<string,number>};
 export const api = {
   insights:()=>request<Insight>('/v1/discovery/seller'),
   reviewSignals:()=>request<Review>('/v1/discovery/review'),
@@ -277,7 +277,7 @@ export const api = {
   setDiscovery: (enabled:boolean) => request<{enabled:boolean}>('/v1/discovery/preferences',{method:'PUT',body:JSON.stringify({enabled})}),
   viewed: (id:string) => request<void>('/v1/discovery/views/'+encodeURIComponent(id),{method:'POST'}),
   similar: (id:string) => request<{items:Suggestion[]}>('/v1/discovery/similar/'+encodeURIComponent(id),{authenticated:false}),
-  forecast: (category:string,condition:string,starting_price_paise:number) => request<{source:string; sample_count:number; final_paise:number}>('/v1/discovery/forecast',{method:'POST',body:JSON.stringify({category,condition,starting_price_paise})}),
+  forecast: (category:string,condition:string,starting_price_paise:number) => request<{source:string; sample_count:number; final_paise:number; lower_paise:number; upper_paise:number; absolute_error_p90_paise:number; holdout_coverage:number}>('/v1/discovery/forecast',{method:'POST',body:JSON.stringify({category,condition,starting_price_paise})}),
   uploadPhoto: async (file: File) => {
     const form = await request<{local?:boolean; key:string; url:string; fields:Record<string,string>}>('/v1/media/uploads', {
       method: 'POST', body: JSON.stringify({filename:file.name,mime:file.type,size:file.size}),
