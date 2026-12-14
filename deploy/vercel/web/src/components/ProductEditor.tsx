@@ -1,3 +1,4 @@
+import { PhotoDraft } from './PhotoDraft'
 import {useState} from 'react'
 import {Camera, X} from 'lucide-react'
 import {Input} from './ui/input'
@@ -54,6 +55,9 @@ export function ProductEditor({value,change,categories,busy,setBusy}:{value:Prod
  <div className="photo-order">{value.photos.map((src,i)=><figure key={i}><img src={src} alt={'Product photo '+(i+1)}/>
  <button type="button" aria-label={'Remove photo '+(i+1)} onClick={()=>change({...value,photos:value.photos.filter((_,n)=>n!==i)})}><X size={17}/></button>
  {i===0?<small>Cover</small>:<button type="button" onClick={()=>change({...value,photos:[src,...value.photos.filter((_,n)=>n!==i)]})}>Set cover</button>}</figure>)}</div>
+ {value.photos[0]&&<PhotoDraft key={JSON.stringify([value.photos[0],value.title,value.category])}
+   cover={value.photos[0]} title={value.title} category={value.category} categories={categories} busy={busy}
+   apply={draft=>change({...value,...draft})}/>}
  <small>Use photos you own. Photos are public and remain stored after cancellation. Leave out personal details, links and payment information.</small>
  </fieldset>
 }

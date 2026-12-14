@@ -1,3 +1,4 @@
+import { PhotoDraft } from './PhotoDraft'
 import { PricePreview } from './Discovery';
 import { Dialog } from './ui/dialog';
 import { NativeSelect } from './ui/native-select';
@@ -228,6 +229,9 @@ export default function SellerListingWizard({ uploadsEnabled, ownerId, categorie
               }} />
             {!verified && <p>Complete seller verification to add photos.</p>}
             {field('imageUrls')}
+            {imageUrls[0]&&<PhotoDraft key={JSON.stringify([imageUrls[0],fields.title,fields.category])}
+              cover={imageUrls[0]} category={fields.category} categories={categories} title={fields.title}
+              busy={busy} apply={draft=>setFields(old=>({...old,...draft}))}/>}
             <div className="photo-grid">{imageUrls.map((url,index)=><div key={url}>
               <img src={url} alt={`Listing photo ${index+1}`}/>
               <Button type="button" variant="secondary" size="sm" disabled={busy || index===0}

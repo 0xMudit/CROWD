@@ -4,7 +4,7 @@
 
 **An Indian auction marketplace with a live practice demo and a React Native client.**
 
-[**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**1M design target**](https://crowd-sand.vercel.app/architecture#scale) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
+[**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Shopping assistant**](https://crowd-sand.vercel.app/ml-lab) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**1M design target**](https://crowd-sand.vercel.app/architecture#scale) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
 
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
