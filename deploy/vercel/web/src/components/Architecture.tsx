@@ -1,3 +1,4 @@
+import { Diagram } from './Evidence'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, BookOpen, Braces, Camera, ChartNoAxesCombined,
@@ -163,9 +164,10 @@ export default function Architecture() {
       </section>
       <div className="atlas-notes">
         <a href={flow.href}><BookOpen/>{flow.more}<ArrowRight/></a>
-        <a href={github + '/blob/main/docs/performance-testing.md'}><Timer/>Load test results<ArrowUpRight/></a>
+        <a href="/docs#results"><Timer/>Test results<ArrowUpRight/></a>
         <a href={github + '/blob/main/backend/tests/test_marketplace.py'}><CheckCheck/>Auction tests<ArrowUpRight/></a>
       </div>
+    <Diagram type="architecture"/>
     </main>
     <Footer/>
   </>

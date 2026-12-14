@@ -1,5 +1,23 @@
 # CROWD auction load and recovery testing
 
+## How should I read these results?
+
+[Compare the three recorded runs](https://crowd-sand.vercel.app/docs#results) · [Data snapshot](metrics.json) · [Test runner](../backend/perf/run_auction_load.py)
+
+![Retry counts and time to acceptance for three local workloads](diagrams/contention.svg)
+
+| Recorded local run | Buyers | Lots | Request limit | Accepted | Conflict retries | Median | p95 | Final errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 Dec 2026 | 40 | 1 | 40 | 40 | 759 | 15.79 s | 21.02 s | 0 |
+| 11 Dec 2026 | 100 | 10 | 50 | 100 | 348 | 9.58 s | 15.15 s | 0 |
+| 14 Dec 2026 | 100 | 10 | 20 | 100 | 136 | 23.62 s | 43.93 s | 0 |
+
+Request limit means the maximum number in flight. Each accepted buyer may have retried several times. The client timer starts before the concurrency gate, so it includes waiting for a slot, API time and retries. The p95 value describes how long it took 95% of buyers to receive an accepted result.
+
+The table summarizes the three saved successful reports. A later rate-limited attempt is discussed below. Failed runs exit before the runner saves a JSON report. The runs used different conditions, so comparing their durations cannot establish the effect of concurrency alone.
+
+The machine-readable snapshot omits generated IDs and connection details. For each workload the runner verified rising accepted bids, matching prices and matching leaders. CI counts are a separate dated snapshot. Each suite links to the corresponding GitHub run.
+
 ## Local contention check
 
 One run on 14 December 2026 used 100 synthetic buyers, 10 auctions and a maximum of 20 in-flight HTTP requests. The runner recorded **100 accepted bids, 136 conflict retries and zero final errors** in 46.074 seconds. Across all 10 auctions, accepted prices increased strictly and each recorded leader and price matched the highest accepted bid. The reported p95 was 43.93 seconds under concurrent local builds. This is a correctness check under resource contention. It does not establish production throughput or Vercel capacity.

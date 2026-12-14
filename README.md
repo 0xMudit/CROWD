@@ -1,46 +1,52 @@
+[![CROWD — Two bids. One winner. Asha and Dev compete for yellow headphones.](docs/images/crowd-banner.webp)](https://crowd-sand.vercel.app/)
+
 <div align="center">
 
-<img src="deploy/vercel/web/public/favicon.svg" alt="" width="64">
+**An Indian auction marketplace with a live practice demo and a React Native client.**
 
-# CROWD · Two bids. One winner.
-
-**Two buyers offer ₹2,000 for the same headphones. One loses the connection.**<br>
-Did the bid count? Should they try again? Who actually leads?
-
-CROWD is an auction marketplace for India built with React, React Native, FastAPI and PostgreSQL.
-
-[**Try the live demo**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Web & mobile tour**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**Interactive architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Try the bid example**](https://crowd-sand.vercel.app/docs#engineering)
+[**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
 
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-5475cb)](LICENSE)
 
-[![CROWD web marketplace with the bid walkthrough and live auction cards](docs/images/marketplace.jpg)](https://crowd-sand.vercel.app/)
-
 </div>
 
-## What problem does CROWD solve?
+## Did my bid count when my phone went offline?
 
-A bidder needs to know whether an offer counted, even on an unreliable connection. A seller needs a single, explainable result when the clock runs out. CROWD gives each accepted bid a receipt, rechecks competing offers against one price and separates the current leader from the final winner.
+Asha and Dev both offer **₹2,000** for one pair of headphones. CROWD records Asha’s bid first, but her phone goes offline before she sees the receipt. Should she tap again?
 
-[See the decision sequence](docs/case-study.md#race-and-retry) · [Read the research Q&A](docs/research.md) · [Review a local load test](docs/performance-testing.md)
+<table>
+<tr>
+<td width="25%"><img src="docs/images/offer-2.jpg" width="100%" alt="Asha loses the reply"><br><b>Lost connection</b><br>Her offer is already on record.</td>
+<td width="25%"><img src="docs/images/offer-3.jpg" width="100%" alt="Asha receives confirmation"><br><b>Safe retry</b><br>The same request returns one receipt.</td>
+<td width="25%"><img src="docs/images/offer-4.jpg" width="100%" alt="Dev considers raising the price"><br><b>New minimum</b><br>Dev can bid ₹2,100 or walk away.</td>
+<td width="25%"><img src="docs/images/offer-5.jpg" width="100%" alt="Asha celebrates a practice win"><br><b>Closing time</b><br>Dev passes. Asha wins at ₹2,000.</td>
+</tr>
+</table>
+
+**What this demonstrates** · A buyer can recover a receipt after a network failure. The seller gets a single result even when offers arrive together. [Try the three possible requests](https://crowd-sand.vercel.app/docs#engineering) or [see the complete photo story](https://crowd-sand.vercel.app/docs).
 
 ## What can I try in one minute?
 
-Open the [marketplace](https://crowd-sand.vercel.app/). Choose **Try the demo** and pick a role. No email, wallet or payment details are required.
+Open the [marketplace](https://crowd-sand.vercel.app/) and choose **Try the demo**. No email, wallet or payment details required.
 
-| Role | What to try |
-| --- | --- |
-| **Buyer** | Open a listing, inspect the bid history, visit the seller and place a practice bid. |
-| **Seller** | Create an auction from a sample or upload your own photos. Share its link with a second browser profile and watch a buyer bid. |
-| **Admin** | Inspect aggregate activity, recommendation experiments and unusual bidding patterns in the read-only dashboard. |
+[![Four ways to explore CROWD. Find a listing, publish an item, ask the seller a question and check the winner.](docs/images/market-guide.jpg)](https://crowd-sand.vercel.app/docs)
 
-This is a public portfolio demo. Practice bids and listings use a shared database. Use fictional details and photos you can share publicly. No funds, tokens or goods change hands.
+| Choose a role | Try it | What to look for |
+| --- | --- | --- |
+| **Buyer** | Search, open an item and bid | Seller reviews, saved items, private chat and the next valid bid |
+| **Seller** | Upload photos or start with a sample | Listing preview, pricing guidance and a shareable storefront |
+| **Admin** | Open the read-only dashboard | Recommendation experiments, model errors and unusual activity |
 
-## What does it look like on web and mobile?
+Practice accounts share a database. Use fictional details and photos you can share publicly. No money or goods change hands. The campaign features fictional, AI-generated adult models.
+
+## How does it look on web and mobile?
+
+[![Web marketplace. Launch the demo, follow a bid or compare live auction listings.](docs/images/marketplace.jpg)](https://crowd-sand.vercel.app/)
 
 <table>
-<tr><th width="58%">Web · Seller profile</th><th width="21%">Mobile · Explore</th><th width="21%">Mobile · Auction</th></tr>
+<tr><th width="58%">Web · Check a seller’s reputation</th><th width="21%">Mobile · Discover</th><th width="21%">Mobile · Inspect a bid</th></tr>
 <tr>
 <td><a href="docs/images/seller.jpg"><img src="docs/images/seller.jpg" alt="Seller storefront, followers, reviews and listings" width="100%"></a></td>
 <td><a href="docs/images/mobile-browse.jpg"><img src="docs/images/mobile-browse.jpg" alt="React Native auction discovery screen" width="100%"></a></td>
@@ -48,58 +54,53 @@ This is a public portfolio demo. Practice bids and listings use a shared databas
 </tr>
 </table>
 
-Select any screenshot to enlarge it. The mobile images show the [React Native client](mobile/) rendered with [Expo for web](docs/images/README.md). Native distribution and device testing remain separate milestones.
+The [mobile client](mobile/) uses React Native. These [Expo web captures](docs/images/README.md) show its screens. Native distribution and device testing remain separate milestones.
 
-## Did the ₹2,000 bid count?
+## How does CROWD work?
 
-Suppose Asha and Dev see the same minimum. Asha’s request locks the auction first. It commits, but the reply never reaches her phone.
+[![System architecture. The hosted React app calls FastAPI on Vercel and PostgreSQL on Supabase. The local web and Expo clients connect to a separate API and database.](docs/diagrams/architecture.svg)](https://crowd-sand.vercel.app/architecture)
 
-| What happens next? | What CROWD returns | What it means |
+**Hosted demo** · The web client displays prices and deadlines. FastAPI checks permissions. PostgreSQL records the accepted bid, its receipt and the latest leader together. Catalog and order requests trigger settlement, so a quiet auction can take longer to produce an order.
+
+**Local development** · A separate database lets contributors run repeatable tests. Workers can close auctions and publish committed events independently. See the [architecture case study](docs/case-study.md) and [interactive system map](https://crowd-sand.vercel.app/architecture).
+
+### How do two taps become one recorded offer?
+
+[![Bid decision tree. An identical retry returns the first receipt. A stale price or reusing an accepted key for a new amount returns a conflict.](docs/diagrams/bid-flow.svg)](https://crowd-sand.vercel.app/docs#engineering)
+
+A **retry key** identifies the original request. A **row lock** makes competing buyers take turns updating that listing. CROWD checks the latest minimum while holding the lock and stores exact amounts in integer paise. A receipt confirms an accepted bid. The deadline and reserve decide whether the leader wins.
+
+[Bid transaction](deploy/vercel/backend/crowd/services.py) · [Concurrency tests](backend/tests/test_marketplace.py) · [Sequence diagram](docs/case-study.md#race-and-retry)
+
+## What did we verify?
+
+[![109 passing tests across three recorded CI runs on 14 December 2026. Backend 73, web client 31 and hosted guide 5.](docs/diagrams/test-runs.svg)](https://crowd-sand.vercel.app/docs#results)
+
+| Recorded run | What the tests exercise |
+| --- | --- |
+| [73 backend tests](https://github.com/0xMudit/CROWD/actions/runs/49215229166) | Concurrent bids, retries, orders, provider adapters, streams, notifications, workers and scoring |
+| [31 web tests](https://github.com/0xMudit/CROWD/actions/runs/49212543581) | Browsing, forms, checkout, seller tools, accessibility, API behavior and discovery |
+| [5 hosted guide tests](https://github.com/0xMudit/CROWD/actions/runs/49215229251) | Role selection, gallery, bid example, story navigation and architecture controls |
+
+### Did every auction record the right leader?
+
+![Three local tests. The one-lot run had 759 retries. Two ten-lot runs had 348 and 136 retries. Median and 95th percentile times include queueing and retries.](docs/diagrams/contention.svg)
+
+**Yes, in these three local runs.** The runner checked that accepted prices rose strictly and that each auction’s leader and price matched the highest bid. In the busiest single listing, 40 synthetic buyers generated 759 retries. The test script automatically increased offers. Real buyers decide whether to pay more.
+
+**Where is the bottleneck?** The slowest run had a 95th percentile time to acceptance of 43.93 seconds. Other builds were competing for resources. The timer includes queueing and retries, so these numbers cannot isolate database time or establish public traffic capacity.
+
+[Compare the runs](https://crowd-sand.vercel.app/docs#results) · [Method and limitations](docs/performance-testing.md) · [Chart data](docs/metrics.json) · [Test runner](backend/perf/run_auction_load.py)
+
+## Which engineering decisions are worth a closer look?
+
+| Question | Design choice | Explore |
 | --- | --- | --- |
-| Dev offers ₹2,000 | HTTP 409 with a new minimum of ₹2,100 | Dev decides whether to raise his offer. |
-| Asha resends the same request and key | HTTP 201 with `replayed: true` | She gets the original receipt. There is still one bid. |
-| Asha reuses that key for ₹2,200 | HTTP 409 for a changed request | A new offer requires a new key. |
-
-Asha leads. She wins only if no higher eligible bid arrives and the reserve is met at closing. Try all three outcomes in the [interactive example](https://crowd-sand.vercel.app/docs#engineering) or inspect the [transaction](deploy/vercel/backend/crowd/services.py) and [concurrency tests](backend/tests/test_marketplace.py).
-
-## What did we learn from research?
-
-**Why extend a deadline?** [Roth and Ockenfels](https://www.cs.princeton.edu/courses/archive/spr04/cos444/papers/ockenfels_roth_2002.pdf) found more late bidding under eBay’s fixed close than under Amazon’s extension rule in the auctions they studied. CROWD gives competitors two more minutes after a qualifying late bid, with a default cap of three extensions. The best duration for this marketplace is still an open question.
-
-**Why can a retry be safe?** [Stripe’s engineering article](https://stripe.com/blog/idempotency) explains how a request can succeed while the response disappears. CROWD stores the receipt alongside the accepted bid. The retry key identifies the buyer’s intent. The [row lock](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS) handles different buyers competing for the same price.
-
-**What does a click tell us?** [Hu, Koren and Volinsky](https://yifanhu.net/PUB/cf.pdf) describe uncertainty in preferences inferred from behavior. CROWD’s [session ranking](mobile/shared/discovery.ts) gives a save more weight than a view. Buyers can clear the signals.
-
-**What could improve local discovery?** A buyer in Delhi might be closer to a seller in Noida than another seller across Delhi. [Uber’s H3 article](https://www.uber.com/in/en/blog/h3/) suggests an experiment with coarse pickup areas. Today the app filters by city. The [research notes](docs/research.md) explain how to test the idea before collecting any location data.
-
-## What did we measure?
-
-An [isolated local test](docs/performance-testing.md) ran 100 synthetic bidders over 10 auctions with up to 20 requests in flight. After 136 conflict retries, all 100 bids succeeded. Each leader and final price matched the highest bid.
-
-The slowest buyers still waited too long. The 95th percentile time to acceptance was **43.93 seconds**, including queueing and retries during other builds. [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) explains why slow requests deserve attention. The next test should isolate queue time, lock wait and service time. This run establishes no public traffic capacity.
-
-## How does the system fit together?
-
-```mermaid
-flowchart LR
-    Web["React + TypeScript"] --> V["Vercel · Mumbai"]
-    V --> P["FastAPI practice API"]
-    P --> S[("Supabase PostgreSQL")]
-    Mobile["React Native + Expo"] --> API["Local FastAPI"]
-    Local["Local web client"] --> API
-    API --> DB[("PostgreSQL 17")]
-    Worker["Settlement worker"] --> DB
-    DB --> Outbox["Transactional outbox"]
-```
-
-| Design choice | Why it matters | Explore |
-| --- | --- | --- |
-| Row locks per auction | Competing writes wait on the same listing. Popular listings can become bottlenecks. | [Concurrency](docs/case-study.md) |
-| Request-driven settlement on Vercel | The demo avoids a continuously running worker. Quiet auctions may settle on the next visit. | [API entry point](deploy/vercel/api/index.py) |
-| Separate local workers | Settlement and event delivery can run independently of web requests. | [Worker](backend/crowd/worker.py) · [Outbox](backend/crowd/outbox_publisher.py) |
-| Optional personalization | Buyers control their history. Search and ranking can suggest items, while PostgreSQL determines the winner. | [Discovery](backend/crowd/discovery_api.py) · [Data ownership](docs/source-of-truth.md) |
-| Seller guidance | Closing-price regression uses synthetic training data. Category and risk checks are advisory. | [Pricing](backend/crowd/pricing.py) · [Local scoring](backend/crowd/ml.py) |
-| Public practice boundary | Wallet signatures authenticate accounts. Chat is participant-only and the admin demo is read-only. | [Wallet](deploy/vercel/backend/crowd/wallet.py) · [Community](deploy/vercel/backend/crowd/community.py) · [Storefront](deploy/vercel/backend/crowd/storefront.py) |
+| Can someone win at the last second? | A qualifying late bid adds two minutes, up to three times by default. | [Auction research](docs/research.md) |
+| Can a recommendation change the winner? | Optional ranking uses views, saves and bids. Auction rules remain separate. | [Scoring](mobile/shared/discovery.ts) · [Data ownership](docs/source-of-truth.md) |
+| How reliable are seller estimates? | Price regression trains on synthetic examples. Sellers choose their own starting price. | [Price model](backend/crowd/pricing.py) |
+| Who can read a conversation? | The service checks participation. Admin demo access is read-only. | [Chat](deploy/vercel/backend/crowd/community.py) · [Wallet sign-in](deploy/vercel/backend/crowd/wallet.py) |
+| Could nearby discovery cross city limits? | Search currently filters by city. [Uber’s H3 article](https://www.uber.com/in/en/blog/h3/) motivates a future experiment with coarse pickup areas. | [Proposed experiment](docs/research.md) |
 
 ## How do I run it locally?
 

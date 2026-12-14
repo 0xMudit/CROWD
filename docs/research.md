@@ -8,6 +8,8 @@ Dev has accidentally learned something Asha still needs to know. **Her bid count
 
 This is a worked example. The measurements later in this article come from a separate local test.
 
+[![Practice auction · Two buyers offer the same amount for headphones. Open the five-part example.](images/bidding-guide.jpg)](https://crowd-sand.vercel.app/docs)
+
 ## 1. Which question does a receipt answer?
 
 A receipt tells Asha that one particular offer was accepted. It cannot promise that she still leads. A higher offer might have arrived between the commit and her retry.

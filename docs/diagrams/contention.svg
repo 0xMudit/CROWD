@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="532" viewBox="0 0 1080 532" font-family="Arial, Helvetica, sans-serif" role="img">
+  <title>Local benchmark. Three independent runs showing retry counts and elapsed time to acceptance, including queueing and retries.</title>
+  <defs><linearGradient id="base" x2="1" y2="1"><stop stop-color="#132541"/><stop offset="1" stop-color="#09101E"/></linearGradient></defs>
+  <rect x="1" y="1" width="1078" height="530" rx="24" fill="url(#base)" stroke="#314963"/>
+  <text x="40" y="49" font-size="32" fill="#F6FAFF" font-weight="700" text-anchor="start">How long did bidders wait?</text>
+  <text x="40" y="83" font-size="20" fill="#B8C9E3" font-weight="400" text-anchor="start">Local PostgreSQL 17  /  Synthetic bidders  /  Three separate runs</text>
+  <text x="40" y="130" font-size="20" fill="#F6FAFF" font-weight="600" text-anchor="start">Workload</text>
+  <text x="298" y="130" font-size="20" fill="#FFD06E" font-weight="600" text-anchor="start">Conflict retries</text>
+  <text x="615" y="130" font-size="20" fill="#7AC8FF" font-weight="600" text-anchor="start">Median</text>
+  <text x="757" y="130" font-size="20" fill="#BBA8FF" font-weight="600" text-anchor="start">95th percentile</text>
+  <text x="40" y="185" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">40 bidders · 1 lot</text>
+  <text x="40" y="213" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="start">40 in flight at most</text>
+  <rect x="298" y="175" width="192" height="14" rx="7" fill="#213551" stroke="none"/>
+  <rect x="298" y="175" width="182.16" height="14" rx="7" fill="#FFD06E" stroke="none"/>
+  <text x="553" y="189" font-size="20" fill="#FFD06E" font-weight="700" text-anchor="end">759</text>
+  <rect x="615" y="168" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="168" width="106.33630133333334" height="12" rx="6" fill="#7AC8FF" stroke="none"/>
+  <rect x="615" y="199" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="199" width="141.53938" height="12" rx="6" fill="#BBA8FF" stroke="none"/>
+  <text x="1036" y="182" font-size="19" fill="#7AC8FF" font-weight="600" text-anchor="end">15.79 s</text>
+  <text x="1036" y="213" font-size="19" fill="#BBA8FF" font-weight="600" text-anchor="end">21.02 s</text>
+  <path d="M40 241H1040" fill="none" stroke="#293C55" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="40" y="287" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">100 bidders · 10 lots</text>
+  <text x="40" y="315" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="start">50 in flight at most</text>
+  <rect x="298" y="277" width="192" height="14" rx="7" fill="#213551" stroke="none"/>
+  <rect x="298" y="277" width="83.52" height="14" rx="7" fill="#FFD06E" stroke="none"/>
+  <text x="553" y="291" font-size="20" fill="#FFD06E" font-weight="700" text-anchor="end">348</text>
+  <rect x="615" y="270" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="270" width="64.47348466666668" height="12" rx="6" fill="#7AC8FF" stroke="none"/>
+  <rect x="615" y="301" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="301" width="102.01505" height="12" rx="6" fill="#BBA8FF" stroke="none"/>
+  <text x="1036" y="284" font-size="19" fill="#7AC8FF" font-weight="600" text-anchor="end">9.58 s</text>
+  <text x="1036" y="315" font-size="19" fill="#BBA8FF" font-weight="600" text-anchor="end">15.15 s</text>
+  <path d="M40 343H1040" fill="none" stroke="#293C55" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="40" y="389" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">100 bidders · 10 lots</text>
+  <text x="40" y="417" font-size="18" fill="#B8C9E3" font-weight="400" text-anchor="start">20 in flight at most</text>
+  <rect x="298" y="379" width="192" height="14" rx="7" fill="#213551" stroke="none"/>
+  <rect x="298" y="379" width="32.64" height="14" rx="7" fill="#FFD06E" stroke="none"/>
+  <text x="553" y="393" font-size="20" fill="#FFD06E" font-weight="700" text-anchor="end">136</text>
+  <rect x="615" y="372" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="372" width="159.012582" height="12" rx="6" fill="#7AC8FF" stroke="none"/>
+  <rect x="615" y="403" width="303" height="12" rx="6" fill="#213551" stroke="none"/>
+  <rect x="615" y="403" width="295.80348066666664" height="12" rx="6" fill="#BBA8FF" stroke="none"/>
+  <text x="1036" y="386" font-size="19" fill="#7AC8FF" font-weight="600" text-anchor="end">23.62 s</text>
+  <text x="1036" y="417" font-size="19" fill="#BBA8FF" font-weight="600" text-anchor="end">43.93 s</text>
+  <path d="M40 445H1040" fill="none" stroke="#293C55" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="40" y="485" font-size="20" fill="#B8C9E3" font-weight="400" text-anchor="start">Time includes queueing and retries. Each run used different conditions.</text>
+  <text x="40" y="515" font-size="19" fill="#69E4C4" font-weight="600" text-anchor="start">All three runs finished with the correct leader and highest price on every auction.</text>
+</svg>

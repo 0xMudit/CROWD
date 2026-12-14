@@ -1,19 +1,25 @@
+import Evidence, { Diagram } from './Evidence'
 import { PictureStory, TopicPicture } from './PictureGuide'
 import BidExample from './BidExample'
 import research from '../engineering.json'
 import { ScreenTour } from './Portfolio'
 import {useState,useEffect} from 'react'
-import {Users,MessageCircle, ArrowRight, BookOpen, Gavel, Store, Search, Layers, UserRound, ShieldCheck, Sparkles, Package, CircleHelp} from 'lucide-react'
+import {ChartColumn,Users,MessageCircle, ArrowRight, BookOpen, Gavel, Store, Search, Layers, UserRound, ShieldCheck, Sparkles, Package, CircleHelp} from 'lucide-react'
 import Footer from './Footer'
 import './docs.css'
 
 const topics=[
- ['start','Project tour',BookOpen,'Follow Asha and Dev in a five-part cartoon about bidding for headphones, a lost connection and a safe retry.','Browse auctions','/',[
+ ['start','Project tour',BookOpen,'Follow Asha and Dev in a five-part photo story about bidding for headphones, a lost connection and a safe retry.','Browse auctions','/',[
   ['Which role should I try first?','Open Sign in. Choose Buyer demo to try bidding, Seller demo to list an item, or Admin demo for a read-only view of activity and model results. You can browse without signing in.'],
   ['How can I try both sides of an auction?','Open separate browser profiles for a seller and a buyer. Publish a sample listing as the seller. Copy its link and open it as the buyer. Place a practice bid and check the seller’s listings.'],
   ['What is simulated?','Bids change the shared leaderboard and create practice orders. Member listings and photos are public, but all sales are simulated. No money, tokens or goods change hands.']
  ]],
  ['engineering','Engineering Q&A',Layers,'Follow two competing bids from the first tap through settlement. Explore what the research suggests and what the code actually does.','See the architecture','/architecture',research.map(r=>[r.q,r.a,r.lesson,r.trade] as const)],
+ ['results','Test results',ChartColumn,'See which checks passed, how long buyers waited and what three local load tests tell us about competing bids.','Explore the architecture','/architecture',[
+   ['How do we know the right buyer leads?', 'The runner checks that prices rise with every accepted bid, that the recorded price matches the highest bid and that the leader placed that bid. The same checks run for every auction.'],
+   ['Why count retries separately?', 'A bid can be too low by the time it reaches the server. The test runner resubmits the new minimum until it succeeds or reaches its limit. In the app, the buyer decides whether to raise the offer.'],
+   ['What still needs testing?', 'Measure API time, lock waits and queueing separately on an idle host. Repeat with the same number of buyers and change one variable at a time. Native device checks and production capacity require separate tests.']
+ ]],
  ['account','Accounts & wallets',UserRound,'Return to your bids, listings, messages and orders.','Open my account','/account',[
   ['Can I sign in without an email?','Choose Sign in, then MetaMask for Ethereum or Phantom for Solana. Approve the account connection and sign the CROWD message within five minutes. The first signature creates a buyer account. Use the same address to return.'],
   ['How can I return to my demo account?','Buyer and seller demos last three hours. Before switching, open Account → Account settings → Return key and generate a private return code for this demo only. Use the return option in Sign in to resume. A new return key replaces the old one.'],
@@ -121,7 +127,9 @@ export default function Docs(){
  <article>{id==='start'?<PictureStory/>:<div className="guide-intro"><div><small><Icon size={19}/> CROWD GUIDE</small><h1>{title}</h1><p>{lead}</p>
  <a href={url}>{action}<ArrowRight size={17}/></a>
  </div><TopicPicture topic={id}/></div>}
- {id==='engineering'&&<BidExample/>}
+ {id==='engineering'&&<><BidExample/><Diagram type="bid-flow"/></>}
+ {id==='results'&&<Evidence/>}
+ {id==='developers'&&<Diagram type="architecture"/>}
  {id==='start'&&<ScreenTour/>}
  {sections.map(([heading,copy],i)=><section key={heading}><h2>{heading}</h2><p>{copy}</p>
  {id==='engineering'&&<ResearchAnswer index={i}/>}
