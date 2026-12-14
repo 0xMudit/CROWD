@@ -1,0 +1,62 @@
+/* CROWD dark theme. Neutral surfaces keep photographs and data colors prominent. */
+html.dark {
+  --font-sans: "Helvetica Neue", Arial, "Open Sans Variable", sans-serif;
+  --background:#000; --foreground:#fff; --card:#151515; --card-foreground:#fff;
+  --popover:#202020; --popover-foreground:#fff; --primary:#fff; --primary-foreground:#000;
+  --secondary:#282828; --secondary-foreground:#fff; --muted:#222; --muted-foreground:#bbb;
+  --accent:#eee; --accent-foreground:#111; --ring:#ccc; --border:#383838;
+  --input:#444; --radius:.65rem; --subtle:#bebebe; --lime:#242424;
+  background:#000; font-family:var(--font-sans);
+}
+html.dark .site-shell {
+  --panel:#151515; --line:#333; --muted:#bdbdbd; --sky:white; --accent:white; background:#000;
+}
+html.dark :is(.storebar,.utility-strip,.shop-dock,.crowd-end,.manual,.manual header,.atlas) { background:black }
+html.dark :is(.wordmark,.atlas-brand,.end-brand) img { filter:grayscale(1) brightness(1.4) }
+html.dark .wordmark { font-weight:800; letter-spacing:-1.25px }
+.storebar .find { background:#eee; border-radius:32px; padding-left:5px }
+.storebar .find button { background:transparent; color:#111 }
+.storebar .storetop nav .join,.atlas nav .atlas-open {
+  border:0; background:white; color:black; border-radius:32px; font-weight:700; padding:11px 17px;
+}
+.storebar .storetop nav .join:hover,.atlas nav .atlas-open:hover { background:#dedede; color:black }
+.shop .campaign { --gold:#fff; --paper:white }
+.shop .campaign-banner { --back:#090909; --tint:white; border-radius:14px; box-shadow:none }
+.shop .campaign-art img { filter:saturate(.76) }
+.shop .campaign-art::after { background:linear-gradient(90deg,#080808 2%,#090909f5 25%,#09090999 43%,transparent 68%) }
+.shop .campaign h1 { font-weight:750; letter-spacing:-.055em }
+.shop .campaign h1 span,.shop .campaign-eyebrow,.shop .campaign-copy p { color:white }
+.shop .campaign-actions :is(a,button) { border-radius:9px; font-weight:700; box-shadow:none }
+.shop .campaign-actions .launch { background:white; color:#000 }
+.shop .campaign-actions .more { background:#292929; border-color:transparent }
+.shop .campaign-links { border:none; background:#141414 }
+.shop .campaign-links svg:first-child { color:white }
+.shop .campaign-links :is(a,button):hover { background:#242424 }
+.shop .departments { background:#000 }
+.site-shell .shop .departments button[aria-pressed=true] { color:white; border-color:white }
+.shop .product { border-radius:12px; box-shadow:none }
+.shop .product .bid-now { background:white; color:#000; border-radius:8px; font-weight:700 }
+.shop .product .bid-now:hover,.campaign-actions .launch:hover { background:#e4e4e4 }
+.shop .browse-title h1 { letter-spacing:-.045em }
+.shop :is(.browse-title button,.browse-title .sort-line [data-slot=native-select-wrapper]) { background:#202020; color:#fff }
+.site-shell .shop-dock { border-color:#292929 }
+html.dark .manual .guide-intro,html.dark .atlas-board,html.dark .demo-bar { background:#131313; border:1px solid #333; border-radius:14px }
+.manual .guide-intro { padding:clamp(20px,3vw,32px) }
+.manual .guide-intro a { color:black; background:white; border-radius:40px }
+.manual nav a[aria-current=page] { background:#fff; color:#000; font-weight:700 }
+.manual h1,.atlas h1 { letter-spacing:-.055em; font-weight:750 }
+.atlas h1 span { background:none; color:white }
+.atlas .atlas-intro .scale-link { color:#000; background:#fff }
+.atlas .atlas-intro .atlas-cta a { margin:0 }
+.atlas .atlas-intro .atlas-cta { margin-top:20px; gap:14px }
+.atlas .atlas-intro .scale-link:hover,.manual .scale-link:hover { color:#000; background:#ddd }
+html.dark .atlas-nav button[aria-pressed=true] { color:#fff; border-color:white }
+html.dark dialog { color:#fff; background:#151515; border-color:#444 }
+html.dark :is(button,input,select,textarea,a):focus-visible { outline:2px solid #90caff; outline-offset:3px }
+html.dark ::selection { color:#fff; background:#555 }
+@media(max-width:700px) {
+  .shop .campaign-art::after { background:linear-gradient(0deg,#090909 4%,transparent 65%) }
+  .storebar .storetop nav .join { padding:8px 12px }
+  .shop .campaign h1 { font-size:clamp(24px,7.25vw,44px) }
+  .shop .campaign-actions :is(a,button) { font-size:13px }
+}

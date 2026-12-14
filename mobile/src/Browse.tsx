@@ -138,7 +138,7 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                                 justifyContent: "center",
                                 borderRadius: 24,
                                 backgroundColor:
-                                    value === category ? "#c7d9ff" : "#182236",
+                                    value === category ? "#eeeeee" : "#242424",
                             }}
                         >
                             <Text
@@ -146,8 +146,8 @@ export default function Browse({ saved = false }: { saved?: boolean }) {
                                     fontWeight: "600",
                                     color:
                                         value === category
-                                            ? "#101931"
-                                            : "#d7e1f5",
+                                            ? "#141414"
+                                            : "#eeeeee",
                                     textTransform: "capitalize",
                                 }}
                             >

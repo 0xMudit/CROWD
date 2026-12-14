@@ -1,35 +1,35 @@
 .seller-studio #create-lot{margin-top:32px;scroll-margin-top:135px}
 .seller-studio .studio-compose{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(230px,1fr);gap:clamp(18px,3vw,36px);margin:22px 0 34px;align-items:start}
 .seller-studio .studio-compose h3{display:flex;align-items:center;gap:9px;margin:0 0 14px;font-size:18px;letter-spacing:-.025em;font-weight:650}
-.studio-compose h3 span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:13px;background:#2b3f60;color:#bed8ff}
-.seller-studio .studio-compose :is(input,select),.studio-confirm.studio-confirm input{width:100%;min-width:0;padding:9px 11px;height:44px;border-radius:9px;border:1px solid #415170;color:#eff5ff;background:#101827;font-size:16px;margin:0}
+.studio-compose h3 span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:13px;background:#404040;color:#d8d8d8}
+.seller-studio .studio-compose :is(input,select),.studio-confirm.studio-confirm input{width:100%;min-width:0;padding:9px 11px;height:44px;border-radius:9px;border:1px solid #505050;color:#ffffff;background:#131313;font-size:16px;margin:0}
 .seller-studio .studio-compose select{padding-right:32px}
-.seller-studio .studio-compose :is(input,select):focus-visible,.studio-confirm input:focus-visible,.studio-catalog button:focus-visible{outline:2px solid #a8c9ff}
-.studio-catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 24px;max-height:266px;overflow:auto;scrollbar-color:#63758f #111928;padding:3px}
-.account-view .demo-zone .studio-catalog button[data-slot]{position:relative;display:flex;align-items:stretch;flex-direction:column;padding:0;justify-content:flex-start;gap:0;border:2px solid transparent;border-radius:11px;background:#1f2a3b;text-align:left;min-width:0;height:122px}
+.seller-studio .studio-compose :is(input,select):focus-visible,.studio-confirm input:focus-visible,.studio-catalog button:focus-visible{outline:2px solid #d0d0d0}
+.studio-catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 24px;max-height:266px;overflow:auto;scrollbar-color:#787878 #141414;padding:3px}
+.account-view .demo-zone .studio-catalog button[data-slot]{position:relative;display:flex;align-items:stretch;flex-direction:column;padding:0;justify-content:flex-start;gap:0;border:2px solid transparent;border-radius:11px;background:#252525;text-align:left;min-width:0;height:122px}
 .studio-catalog button img{width:100%;height:71px;object-fit:cover;border-radius:9px 9px 0 0}
 .studio-catalog button span{font-size:13px;white-space:normal;line-height:1.26;padding:6px;overflow-wrap:anywhere}
-.account-view .demo-zone .studio-catalog button[aria-pressed=true]{border-color:#ffcb65;color:#ffdf9e;background:#272b32}
-.account-view .demo-zone .studio-catalog button[aria-pressed=false]:hover{border-color:#7290b9}
-.studio-catalog button svg{position:absolute;top:6px;right:6px;background:#ffcb65;color:#1d2330;border-radius:50%;padding:2px;stroke-width:3}
+.account-view .demo-zone .studio-catalog button[aria-pressed=true]{border-color:#ffffff;color:#ffffff;background:#252525}
+.account-view .demo-zone .studio-catalog button[aria-pressed=false]:hover{border-color:#909090}
+.studio-catalog button svg{position:absolute;top:6px;right:6px;background:#ffffff;color:#1e1e1e;border-radius:50%;padding:2px;stroke-width:3}
 .studio-terms{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:12px}
-.studio-terms label,.studio-confirm label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0;color:#e2ebfa}
+.studio-terms label,.studio-confirm label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0;color:#ffffff}
 .studio-terms [data-slot=native-select-wrapper]{width:100%}
-.seller-studio .studio-compose small,.studio-confirm label small{display:block;font-size:13px;color:#b2c5df;margin-top:7px;font-weight:400}
-.studio-compose small.invalid,.studio-confirm label small.invalid{color:#ffb3bf}
+.seller-studio .studio-compose small,.studio-confirm label small{display:block;font-size:13px;color:#c8c8c8;margin-top:7px;font-weight:400}
+.studio-compose small.invalid,.studio-confirm label small.invalid{color:#c0c0c0}
 .studio-compose .seller-wide.account-picks{display:block;margin:8px 0 0;padding:0;border:0;background:none}
-.studio-compose .seller-wide.account-picks p{margin:8px 0 0;font-size:14px;color:#b9c9e5}
-.studio-preview{background:#101827;border:1px solid #33415a;padding:16px;border-radius:14px;position:sticky;top:99px;min-width:0}
+.studio-compose .seller-wide.account-picks p{margin:8px 0 0;font-size:14px;color:#c8c8c8}
+.studio-preview{background:#131313;border:1px solid #404040;padding:16px;border-radius:14px;position:sticky;top:99px;min-width:0}
 .studio-preview img{width:100%;height:clamp(140px,18vw,220px);object-fit:cover;border-radius:9px}
 .studio-preview strong,.studio-preview b{display:block;margin:12px 0 4px;font-size:18px;font-weight:650}
-.studio-preview p{margin:0;color:#becde4;text-transform:capitalize;font-size:14px}
+.studio-preview p{margin:0;color:#d0d0d0;text-transform:capitalize;font-size:14px}
 .studio-preview b{font-size:24px}
 .studio-preview button{width:100%;margin-top:10px}
-.studio-summary{display:flex;gap:14px;align-items:center;padding:12px;border-radius:10px;background:#1d2a40;margin:18px 0}
+.studio-summary{display:flex;gap:14px;align-items:center;padding:12px;border-radius:10px;background:#252525;margin:18px 0}
 .studio-summary img{width:64px;height:64px;object-fit:cover;border-radius:8px}
 .studio-summary p{margin:3px 0}
 .studio-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:20px}
-.demo-dialog.studio-confirm button[data-variant=destructive]{background:#ff9aa5;color:#300913}
+.demo-dialog.studio-confirm button[data-variant=destructive]{background:#ff9aa5;color:#0c0c0c}
 .studio-confirm-actions button{min-height:42px}
 @media(max-width:960px){
  .studio-terms{grid-template-columns:repeat(2,minmax(0,1fr))}

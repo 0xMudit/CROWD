@@ -13,47 +13,47 @@ import { image } from "./client";
 import { useState, type ReactNode } from "react";
 
 export const colors = {
-    background: "#07090f",
-    surface: "#111520",
-    primary: "#275bea",
+    background: "#000000",
+    surface: "#161616",
+    primary: "#ffffff",
     text: "#fff",
-    muted: "#c6cadd",
+    muted: "#c9c9c9",
 };
 export const styles = StyleSheet.create({
     heading: {
         fontSize: 32,
-        fontWeight: "600",
+        fontWeight: "700",
         letterSpacing: -1.1,
-        color: "#f4f7ff",
+        color: "#ffffff",
     },
     spotlight: {
         padding: 20,
         gap: 10,
-        borderRadius: 26,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: "#3b5081",
-        backgroundColor: "#152343",
+        borderColor: "#333333",
+        backgroundColor: "#141414",
     },
     cover: {
         width: "100%",
         height: 184,
-        borderRadius: 18,
-        backgroundColor: "#21345c",
+        borderRadius: 12,
+        backgroundColor: "#272727",
     },
     kicker: {
         fontSize: 12,
         letterSpacing: 1.4,
         fontWeight: "700",
         textTransform: "uppercase",
-        color: "#c4d7ff",
+        color: "#e5e5e5",
     },
-    footnote: { fontSize: 13, lineHeight: 19, color: "#c0cde4" },
+    footnote: { fontSize: 13, lineHeight: 19, color: "#cccccc" },
     card: {
         padding: 16,
         gap: 12,
-        borderRadius: 20,
+        borderRadius: 12,
         backgroundColor: colors.surface,
-        borderColor: "#2f303c",
+        borderColor: "#353535",
         borderWidth: 1,
     },
     title: { fontSize: 23, fontWeight: "700", color: colors.text },
@@ -61,8 +61,8 @@ export const styles = StyleSheet.create({
     photo: {
         width: "100%",
         aspectRatio: 1.4,
-        borderRadius: 16,
-        backgroundColor: "#262c37",
+        borderRadius: 12,
+        backgroundColor: "#242424",
     },
 });
 export function Screen({ children }: { children: ReactNode }) {
@@ -101,16 +101,16 @@ export function Action({
                           ? colors.surface
                           : colors.primary,
                 borderWidth: 1,
-                borderColor: variant === "outline" ? "#3b4255" : "transparent",
+                borderColor: variant === "outline" ? "#505050" : "transparent",
                 opacity: disabled || pressed ? 0.55 : 1,
-                borderRadius: 21,
+                borderRadius: 12,
                 minHeight: 48,
                 padding: 13,
             })}
         >
             <Text
                 style={{
-                    color: "white",
+                    color: variant === "default" ? colors.background : colors.text,
                     textAlign: "center",
                     fontWeight: "700",
                 }}
@@ -131,12 +131,12 @@ export function Field({ placeholder, ...props }: TextInputProps) {
             <TextInput
                 placeholder={placeholder}
                 accessibilityLabel={placeholder}
-                placeholderTextColor="#aeb6cf"
+                placeholderTextColor="#bbbbbb"
                 style={{
-                    backgroundColor: "#202431",
+                    backgroundColor: "#252525",
                     color: "white",
                     padding: 14,
-                    borderRadius: 14,
+                    borderRadius: 12,
                     minHeight: 48,
                 }}
                 {...props}
@@ -193,7 +193,7 @@ export function PhotoGallery({
                                     borderWidth: 2,
                                     borderColor:
                                         current === url
-                                            ? "#83a7ff"
+                                            ? "#ffffff"
                                             : "transparent",
                                 }}
                             />
@@ -239,9 +239,9 @@ export function Badge({ value }: { value: string }) {
         <Text
             style={{
                 alignSelf: "flex-start",
-                borderRadius: 14,
-                backgroundColor: "#152343",
-                color: "#b7cbff",
+                borderRadius: 12,
+                backgroundColor: "#141414",
+                color: "#eeeeee",
                 paddingHorizontal: 12,
                 paddingVertical: 5,
                 fontWeight: "600",

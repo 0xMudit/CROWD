@@ -1,3 +1,4 @@
+import { ScaleLab } from './ScaleLab'
 import { Diagram } from './Evidence'
 import { useEffect, useState } from 'react'
 import {
@@ -101,6 +102,7 @@ export default function Architecture() {
   useEffect(() => {
     document.title = 'Inside CROWD · System architecture'
     function sync() { choose(flowIndex()); inspect(0) }
+    if (window.location.hash === '#scale') document.getElementById('scale')?.scrollIntoView?.()
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -118,7 +120,7 @@ export default function Architecture() {
           <div className="atlas-kicker"><Layers3/> System architecture</div>
           <h1>Inside <span>CROWD</span></h1>
           <p>Follow a bid from the browser to the winning order. See how CROWD finds listings, suggests items and estimates prices.</p>
-          <a href="/docs#engineering">Read the engineering Q&amp;A <ArrowRight/></a>
+          <div className="atlas-cta"><a className="scale-link" href="#scale">Explore the 1M target <ArrowRight/></a><a href="/docs#engineering">Engineering Q&amp;A <ArrowRight/></a></div>
         </div>
         <StackArt/>
       </header>
@@ -168,6 +170,7 @@ export default function Architecture() {
         <a href={github + '/blob/main/backend/tests/test_marketplace.py'}><CheckCheck/>Auction tests<ArrowUpRight/></a>
       </div>
     <Diagram type="architecture"/>
+    <ScaleLab/>
     </main>
     <Footer/>
   </>

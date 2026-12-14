@@ -4,7 +4,7 @@
 
 **An Indian auction marketplace with a live practice demo and a React Native client.**
 
-[**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
+[**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**1M design target**](https://crowd-sand.vercel.app/architecture#scale) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
 
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
@@ -71,6 +71,12 @@ The [mobile client](mobile/) uses React Native. These [Expo web captures](docs/i
 A **retry key** identifies the original request. A **row lock** makes competing buyers take turns updating that listing. CROWD checks the latest minimum while holding the lock and stores exact amounts in integer paise. A receipt confirms an accepted bid. The deadline and reserve decide whether the leader wins.
 
 [Bid transaction](deploy/vercel/backend/crowd/services.py) · [Concurrency tests](backend/tests/test_marketplace.py) · [Sequence diagram](docs/case-study.md#race-and-retry)
+
+## What would a million concurrent requests mean?
+
+[Try the interactive traffic model](https://crowd-sand.vercel.app/architecture#scale) or [read the validation plan](https://crowd-sand.vercel.app/docs#scale). **One million is an unverified design target.** The largest recorded local test allowed 50 simultaneous requests.
+
+In the default scenario, 98% of one million outstanding requests are public reads. If a proposed edge cache serves 95% of those reads, 49,000 read misses and 20,000 bid attempts still reach the API. Switch to **Final minute** to see why adding more servers cannot remove contention on a single auction row.
 
 ## What did we verify?
 

@@ -46,7 +46,7 @@ export default function Root() {
                 headerStyle: { backgroundColor: colors.surface },
                 headerTintColor: "white",
                 tabBarStyle: { backgroundColor: colors.surface },
-                tabBarActiveTintColor: "#98b4ff",
+                tabBarActiveTintColor: "#ffffff",
                 tabBarInactiveTintColor: colors.muted,
                 tabBarIcon: ({ color }) => (
                     <Text style={{ color, fontSize: 20 }}>
