@@ -1,0 +1,72 @@
+[
+  {
+    "q": "Who gets the bid if two people tap at once?",
+    "a": "Asha and Dev both see ₹2,000 as the minimum for a pair of headphones. Asha’s request locks the auction first and commits. Dev’s request must now meet ₹2,100. His screen was accurate when it loaded, but the price changed before his bid could be accepted.",
+    "lesson": "The server checks the minimum again while holding a PostgreSQL row lock. Dev gets HTTP 409 and the updated minimum in paise. Asha leads for now. The winner is decided at closing.",
+    "trade": "One popular listing can queue many writers. Other auctions have their own locks. Network timing means the first tap on a phone cannot guarantee first place.",
+    "source": "PostgreSQL 17 · Row-level locks",
+    "url": "https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS",
+    "code": "deploy/vercel/backend/crowd/services.py",
+    "link": "Inspect place_bid"
+  },
+  {
+    "q": "What if Asha’s connection drops after the bid commits?",
+    "a": "Her phone cannot tell whether the request failed or just the reply went missing. Sending a fresh bid could place an offer she never meant to make. She needs a receipt for her first attempt.",
+    "lesson": "Stripe’s retry example and the AWS Builders’ Library explain why an operation needs a stable identity. CROWD locks the buyer and retry key, checks a hash of the auction ID and amount, and stores the accepted response in the same transaction. An identical retry returns that receipt.",
+    "trade": "Reusing an accepted key for another amount returns HTTP 409. A deliberate higher bid needs a fresh key. A replay proves that the original bid was recorded. The latest auction state tells Asha whether she still leads.",
+    "source": "Stripe · Designing robust APIs with idempotency",
+    "url": "https://stripe.com/blog/idempotency",
+    "extra": "AWS · Making retries safe",
+    "extraUrl": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+    "code": "backend/tests/test_marketplace.py",
+    "link": "Read the retry and concurrency tests"
+  },
+  {
+    "q": "Why does a last-second bid move the deadline?",
+    "a": "A fixed deadline rewards waiting until competitors have little time to respond. Roth and Ockenfels found more late bidding on eBay than on Amazon in their study of second-price auctions with different closing rules.",
+    "lesson": "CROWD uses visible ascending bids. An accepted bid with two minutes or less remaining adds two minutes to the existing deadline, up to three times by default. If the deadline was 6 pm, an accepted bid at 5:59 pm moves it to 6:02 pm.",
+    "trade": "More time to respond means a less predictable finish. The cap limits extra time to six minutes. The paper motivates testing the rule. It cannot tell us that two minutes is optimal here.",
+    "source": "Roth & Ockenfels · Auction closing rules, AER (2002)",
+    "url": "https://www.cs.princeton.edu/courses/archive/spr04/cos444/papers/ockenfels_roth_2002.pdf",
+    "code": "deploy/vercel/backend/crowd/services.py",
+    "link": "Inspect the extension rule"
+  },
+  {
+    "q": "Can an expired auction have no winner?",
+    "a": "Yes. A listing can end without a bid or with a highest bid below the seller’s reserve. A countdown reaching zero alone cannot establish a sale.",
+    "lesson": "The closing transaction checks the deadline and reserve, records the result and creates an order only for a qualifying winner. The local worker can skip locked rows and revisit them. The hosted demo also checks due auctions during catalog and order requests.",
+    "trade": "The practice site can show a delay on a quiet day. The server still rejects a new bid after the deadline. A production rollout would need a measured bound on settlement delay.",
+    "code": "deploy/vercel/api/index.py",
+    "link": "Trace request-driven settlement"
+  },
+  {
+    "q": "Does opening a listing mean someone wants to buy it?",
+    "a": "A buyer might view a watch to compare prices, buy a gift or simply admire a photograph. Hu, Koren and Volinsky describe the uncertainty in preferences inferred from behavior.",
+    "lesson": "When enabled, CROWD’s session ranking gives a view a weight of 0.32, a save 1 and a bid 1.5. These are hand-set weights. The paper’s matrix-factorization model is a separate technique. Seller price forecasts use regression on synthetic sales.",
+    "trade": "A ranking can reinforce whatever it showed first. Measure saves and bids alongside category diversity, and let buyers turn learning off. A suggestion never changes a bid, deadline or winner.",
+    "source": "Hu, Koren & Volinsky · Implicit feedback (2008)",
+    "url": "https://yifanhu.net/PUB/cf.pdf",
+    "code": "mobile/shared/discovery.ts",
+    "link": "See the session weights"
+  },
+  {
+    "q": "Could a buyer find a nearby seller across a city boundary?",
+    "a": "Imagine a buyer in Delhi looking for a bicycle. A nearby seller in Noida may be more convenient than one across Delhi. CROWD currently filters by city. It has no pickup-distance ranking.",
+    "lesson": "Uber’s H3 article describes grouping geographic events into cells at different resolutions. A future experiment could let sellers choose a coarse pickup area, then search that cell and nearby cells for candidate listings. The app could keep city search as a fallback.",
+    "trade": "Adjacent cells cannot tell us travel time or a safe meeting place. Before collecting more location data, compare empty-result rates and useful saves against the city filter using synthetic locations. H3 is a proposal here.",
+    "source": "Uber Engineering · H3 spatial indexing",
+    "url": "https://www.uber.com/in/en/blog/h3/",
+    "code": "deploy/vercel/backend/crowd/find.py",
+    "link": "See current search behavior"
+  },
+  {
+    "q": "Did the system stay correct under load?",
+    "a": "In an isolated local run, 100 synthetic bidders competed over 10 auctions with up to 20 requests in flight. The runner raised stale offers to the new minimum and retried. It recorded 100 accepted bids and 136 conflicts. All 10 leaders and final prices matched their highest recorded bids.",
+    "lesson": "A correct result can still feel slow. The 95th percentile time to acceptance was 43.93 seconds, including waiting and retries while other builds ran. Dean and Barroso explain why the slow end of a latency distribution matters for interactive systems.",
+    "trade": "This run raised the local per-IP limit because every simulated buyer used loopback. It gives no estimate of Vercel capacity. Next, compare one busy auction with ten on an idle host, separating queue time, lock wait and HTTP latency.",
+    "source": "Dean & Barroso · The Tail at Scale (2013)",
+    "url": "https://research.google/pubs/the-tail-at-scale/",
+    "code": "docs/performance-testing.md",
+    "link": "Reproduce the local test"
+  }
+]
