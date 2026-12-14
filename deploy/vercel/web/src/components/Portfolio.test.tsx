@@ -1,3 +1,5 @@
+import Architecture from './Architecture'
+import { PictureStory } from './PictureGuide'
 import BidExample from './BidExample'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -42,4 +44,33 @@ it('separates a stale bid, a replay and a changed request', () => {
   fireEvent.click(screen.getByText(/Asha edits/))
   expect(screen.getByText(/Key already used/)).toBeVisible()
   expect(screen.getByText(/Recorded bids · 1/)).toBeVisible()
+})
+
+it('walks through the example without creating a bid and lets a reader start over', () => {
+  render(<PictureStory/>)
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  for (const text of ['Who gets the lead?', 'Should she try again?', 'What about Dev?', 'Who wins?']) {
+    fireEvent.click(screen.getByRole('button', { name: text }))
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Two bids' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Look at Asha')
+  fireEvent.click(screen.getByRole('button', { name: 'One bid' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Exactly')
+  fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
+  expect(screen.getByText('Did my bid go through?')).toBeVisible()
+})
+
+it('supports keyboard buttons, source links and deep links for the system diagram', async () => {
+  window.history.replaceState(null, '', '/architecture#search')
+  render(<Architecture/>)
+  expect(screen.getByText('A buyer looks for a watch')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+  expect(screen.getByText('Each input takes its own path')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'View source' })).toHaveAttribute('href', expect.stringContaining('/find.py'))
+  fireEvent.click(screen.getByRole('button', { name: 'Bid integrity' }))
+  expect(await screen.findByText('A buyer bids ₹2,000')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /Settlement/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Restart flow' }))
+  expect(screen.getByRole('button', { name: 'Previous step' })).toBeDisabled()
+  window.history.replaceState(null, '', '/')
 })

@@ -1,0 +1,82 @@
+.manual .guide-scene {
+  width:100%; aspect-ratio:1; overflow:hidden; position:relative; isolation:isolate;
+  background:#162440; border-radius:14px; align-self:center;
+}
+.manual .guide-scene img {
+  position:absolute; display:block; max-width:none; width:202%; height:202%; left:-.5%; top:-.5%;
+}
+.manual .guide-scene:is([data-scene="1"],[data-scene="3"]) img { left:-101.5% }
+.manual .guide-scene:is([data-scene="2"],[data-scene="3"]) img { top:-101.5% }
+.comic {
+  display:grid; align-items:center; grid-template-columns:1.23fr 1fr; gap:18px;
+  background:linear-gradient(118deg,#142239 0%,#111e34 47%,#224482 110%);
+  border:1px solid #34517b; border-radius:22px; padding:18px;
+}
+.manual .comic > .guide-scene { grid-area:1/2; box-shadow:0 12px 30px #070e1b55 }
+.comic-copy { padding:10px 4px 10px 14px; display:flex; flex-direction:column; align-self:stretch; justify-content:center }
+.manual .comic h1 { font-size:clamp(30px,3.15vw,46px); line-height:1.09; letter-spacing:-.047em; font-weight:780; margin:12px 0 14px }
+.manual .comic small { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.12em }
+.manual .comic-copy p { font-size:16px; line-height:1.58; margin:0 }
+.comic-progress,.comic-controls,.comic-links,.manual .comic-links a,.manual .comic-controls button,.manual .picture-guides strong,.comic-quiz > div {
+  display:flex; align-items:center; gap:10px;
+}
+.comic-progress { margin-top:10px; gap:6px }
+.manual .comic-progress button { display:grid; place-items:center; padding:0; border:0; height:34px; width:32px; background:transparent; margin:0 }
+.manual .comic-progress button::before { content:""; background:#496181; width:100%; height:4px; border-radius:3px }
+.manual .comic-progress button[aria-pressed=true]::before { background:#ffce70 }
+.manual .comic-progress button:hover::before { background:#fff }
+.manual .comic-controls button, .manual .comic-quiz button { margin:4px 0 0; min-height:44px; padding:10px 14px }
+.manual .comic-controls button:first-child,.manual .comic-quiz button[aria-pressed=false] { border:1px solid #51719d; background:#142139; color:#dce9ff }
+.manual .comic-controls button:disabled { opacity:.42; cursor:default }
+.manual .comic-controls button:hover:not(:disabled),.manual .comic-quiz button:hover { filter:brightness(1.1) }
+.manual .comic-links { justify-content:space-between; flex-wrap:wrap; gap:4px 16px; margin-top:10px }
+.manual .comic-links a { color:#a9ceff; font-size:14px; font-weight:650; min-height:42px; gap:6px }
+.manual .comic-quiz { background:#121f35; border-radius:16px; margin-top:16px; border:1px solid #354967; padding:20px }
+.manual .comic-quiz h2 { margin:0 }
+.manual .comic-quiz p[role=status]:not(:empty) { margin:14px 0 0; color:#b3daff }
+.manual .picture-guides { margin:24px 0 36px }
+.manual .picture-guides h2 { margin-bottom:17px }
+.picture-guides > div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px }
+.manual .picture-guides a { display:block; border-radius:16px; border:1px solid #304563; background:#121f33; overflow:hidden }
+.manual .picture-guides .guide-scene { border-radius:0 }
+.manual .picture-guides a:hover { border-color:#89baff; text-decoration:none }
+.manual .picture-guides span { display:block; padding:11px 13px 15px }
+.manual .picture-guides small { font-size:10px; letter-spacing:.09em; color:#9ec5ff; text-transform:uppercase; margin-bottom:4px }
+.manual .picture-guides strong { justify-content:space-between; gap:4px; color:white; font-size:15px; line-height:1.4 }
+.manual .picture-guides strong svg { flex:none; color:#92bdff }
+.manual .guide-intro:has(.guide-scene) { display:grid; grid-template-columns:1.55fr 1fr; gap:26px; align-items:center; padding:24px }
+.manual .guide-intro:has(.guide-scene) h1 { font-size:clamp(30px,3vw,44px); line-height:1.12 }
+.manual :is(button,a):focus-visible { outline:3px solid #ffe19f; outline-offset:3px }
+@media(min-width:831px) and (max-width:1090px) {
+  .manual main { gap:3vw; grid-template-columns:210px minmax(0,1fr) }
+  .manual .comic-copy { padding-left:0 }
+  .manual .comic { gap:10px }
+  .manual .comic-copy p { font-size:14px }
+  .manual .comic-controls button { font-size:13px; padding:9px 11px }
+}
+@media(max-width:1024px) {
+  .picture-guides > div { grid-template-columns:1fr 1fr }
+  .manual .picture-guides a { display:flex; align-items:center; gap:5px }
+  .manual .picture-guides .guide-scene { width:37%; flex:none }
+}
+@media(max-width:690px) {
+  .manual .comic,.manual .guide-intro:has(.guide-scene) { display:flex; flex-direction:column; padding:14px; gap:15px }
+  .manual .comic > .guide-scene,.manual .guide-intro > .guide-scene { width:min(100%,270px); margin:auto; order:-1 }
+  .manual .comic-copy { padding:0 4px 4px }
+  .manual .comic-copy p { font-size:15px }
+  .manual .comic h1 { font-size:29px; margin:8px 0 10px }
+  .manual .comic-progress { margin-top:4px }
+  .manual .comic-links a { font-size:13px }
+  .picture-guides > div { gap:10px }
+  .manual .picture-guides a { display:block }
+  .manual .picture-guides .guide-scene { width:100% }
+  .manual .picture-guides span { padding:10px }
+  .manual .picture-guides strong { font-size:14px }
+  .manual .picture-guides small { font-size:9px }
+}
+@media(max-width:380px) {
+  .manual .comic-controls button { font-size:13px; padding:8px 10px }
+  .manual .comic-links { gap:0 6px }
+  .manual .comic-links a { font-size:12px }
+  .manual .picture-guides strong svg { display:none }
+}

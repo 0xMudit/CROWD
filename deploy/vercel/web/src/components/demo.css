@@ -1,9 +1,9 @@
-.demo-zone,.arch{color:#edf3ff;font-family:var(--font-sans)}
+.demo-zone{color:#edf3ff;font-family:var(--font-sans)}
 .demo-zone{margin:18px 5.5% 0}
-.demo-bar,.arch nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.demo-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .demo-bar{background:linear-gradient(115deg,#121e37,#101627);border:1px solid #273951;padding:12px 18px;border-radius:18px}
 .demo-bar strong{margin-right:8px;font-size:15px}
-.demo-bar a,.arch a{color:#b8d1ff;text-decoration:none;font-size:14px;font-weight:600;margin-left:auto}
+.demo-bar a{color:#b8d1ff;text-decoration:none;font-size:14px;font-weight:600;margin-left:auto}
 .demo-zone button,.demo-dialog button{cursor:pointer;color:#e6eeff}
 .demo-zone button[data-variant=default],.demo-dialog button[data-variant=default]{background:#305ce1;color:white;border:0;padding:10px 16px;border-radius:25px;height:auto}
 .demo-zone button:disabled{opacity:.55}
@@ -25,23 +25,6 @@
 .demo-zone .account-picks h3{margin:20px 0 8px}
 @media(max-width:720px){.demo-zone{margin:14px}.demo-bar{gap:6px;padding:12px}.demo-bar a{margin:0;padding:6px}.demo-bar button{font-size:12px}.seller-lab{grid-template-columns:1fr}.seller-lab img{height:170px}.seller-lab label{min-width:0}.seller-lab label:first-child{grid-column:1/-1}}
 
-.arch{min-height:100vh;background:radial-gradient(ellipse at 75% 5%,#1a305c,transparent 45%),#080d18;padding:0 max(6vw,calc((100vw - 1180px)/2)) 42px;line-height:1.65}
-.arch nav{padding:24px 0;border-bottom:1px solid #32425b;gap:24px}
-.arch nav a{margin:0}.arch nav .arch-logo{font-size:24px;font-weight:900;letter-spacing:-.06em;color:white;margin-right:auto}
-.arch-logo span{color:#85acff}.arch header{padding:56px 0 30px;max-width:660px;font-size:17px;color:#c3d1ec}
-.arch header p,.arch aside p{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;letter-spacing:.18em;color:#90bcff}
-.arch h1{font-size:clamp(44px,7vw,88px);line-height:1.1;letter-spacing:-.065em;color:#fff;margin:16px 0}
-.arch-tabs{display:flex;gap:8px;flex-wrap:wrap}
-.arch-tabs button[data-slot]{color:#dbe6ff;border-radius:24px;background:#1c2940;padding:10px 16px;cursor:pointer;height:auto}
-.arch-tabs button[data-slot][aria-pressed=true]{background:#b6d1ff;color:#101e3e}
-.arch section{display:grid;grid-template-columns:35% 1fr;gap:6%;padding:42px 0;color:#b8c8e5}
-.arch h2{font-size:clamp(30px,3.3vw,52px);letter-spacing:-.055em;line-height:1.08;color:white;margin:15px 0}
-.arch article{display:flex;gap:20px;align-items:flex-start;border:1px solid #344567;border-radius:20px;background:#111d32;padding:22px;font-size:15px}
-.arch article span{color:#96b9ff;font:600 14px monospace;padding-top:7px}
-.arch h3{font-size:19px;color:white;margin:0 0 6px}
-.flow-arrow{color:#669cff;display:block;margin:6px 0 6px 19px}
-.arch footer{color:#90a5ca;font-size:13px;border-top:1px solid #32425b;padding:22px 0}
-@media(max-width:760px){.arch nav{gap:12px}.arch nav a{font-size:12px}.arch section{grid-template-columns:1fr;gap:24px}.arch article{padding:16px;gap:12px}.arch header{padding-top:32px}}
 
 .crowd-nav,.crowd-nav nav,.crowd-actions,.crowd-logo,.account-link,.account-intro,.listing-head,.lot-line,.wallet-row,.account-links{display:flex;align-items:center;gap:12px}
 .crowd-nav{position:sticky;top:0;z-index:35;padding:14px 5.5%;background:rgba(8,13,23,.95);backdrop-filter:blur(22px);border-bottom:1px solid #263247;color:#eef5ff;font:600 14px var(--font-sans)}

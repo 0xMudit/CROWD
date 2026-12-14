@@ -1,13 +1,14 @@
+import { PictureStory, TopicPicture } from './PictureGuide'
 import BidExample from './BidExample'
 import research from '../engineering.json'
 import { ScreenTour } from './Portfolio'
 import {useState,useEffect} from 'react'
-import {Users,MessageCircle, ArrowRight, BookOpen, Gavel, Store, Search, Layers, UserRound, ShieldCheck, Sparkles, Package, CircleHelp, ChevronRight} from 'lucide-react'
+import {Users,MessageCircle, ArrowRight, BookOpen, Gavel, Store, Search, Layers, UserRound, ShieldCheck, Sparkles, Package, CircleHelp} from 'lucide-react'
 import Footer from './Footer'
 import './docs.css'
 
 const topics=[
- ['start','Project tour',BookOpen,'Two people bid ₹2,000 for the same headphones. One phone loses its connection. Who leads, and how can either buyer tell?','Browse auctions','/',[
+ ['start','Project tour',BookOpen,'Follow Asha and Dev in a five-part cartoon about bidding for headphones, a lost connection and a safe retry.','Browse auctions','/',[
   ['Which role should I try first?','Open Sign in. Choose Buyer demo to try bidding, Seller demo to list an item, or Admin demo for a read-only view of activity and model results. You can browse without signing in.'],
   ['How can I try both sides of an auction?','Open separate browser profiles for a seller and a buyer. Publish a sample listing as the seller. Copy its link and open it as the buyer. Place a practice bid and check the seller’s listings.'],
   ['What is simulated?','Bids change the shared leaderboard and create practice orders. Member listings and photos are public, but all sales are simulated. No money, tokens or goods change hands.']
@@ -117,12 +118,11 @@ export default function Docs(){
  {term?<article><h1>Search results</h1><p role="status">{matches.length?matches.length+(matches.length===1?' matching guide':' matching guides'):'No guides found. Try “bid”, “wallet” or “seller”.'}</p>
  {matches.map(([k,name,,summary])=><a className="result" key={k} href={'#'+k} onClick={()=>search('')}><h2>{name}</h2>{summary}</a>)}
  <button onClick={()=>search('')}>Clear search</button></article>:
- <article><div className="guide-intro"><small><Icon size={19}/> CROWD GUIDE</small><h1>{id==='start'?'Did my bid go through?':title}</h1><p>{lead}</p>
+ <article>{id==='start'?<PictureStory/>:<div className="guide-intro"><div><small><Icon size={19}/> CROWD GUIDE</small><h1>{title}</h1><p>{lead}</p>
  <a href={url}>{action}<ArrowRight size={17}/></a>
- {id==='start'&&<a className="case-jump" href="#engineering">Try the bid example <ArrowRight size={17}/></a>}</div>
+ </div><TopicPicture topic={id}/></div>}
  {id==='engineering'&&<BidExample/>}
  {id==='start'&&<ScreenTour/>}
- {id==='start'&&<div className="guide-jump">{topics.filter(t=>['search','bidding','selling'].includes(t[0])).map(([k,name,Symbol])=><a href={'#'+k} key={k}><Symbol/>{name}<ChevronRight size={15}/></a>)}</div>}
  {sections.map(([heading,copy],i)=><section key={heading}><h2>{heading}</h2><p>{copy}</p>
  {id==='engineering'&&<ResearchAnswer index={i}/>}
  {id==='bidding'&&i===1&&<Calculator/>}
