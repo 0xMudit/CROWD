@@ -6,6 +6,12 @@
 
 [**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Shopping assistant**](https://crowd-sand.vercel.app/ml-lab) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**1M design target**](https://crowd-sand.vercel.app/architecture#scale) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
 
+### See the product in 12 seconds
+
+[![Animated CROWD product tour showing seller storefront, mobile auction discovery, an auction detail page, and the buyer journey. Screenshots from the practice app; no real payments or goods.](docs/images/crowd-demo.gif)](https://crowd-sand.vercel.app/)
+
+*A looping screenshot tour of the web and Expo clients. [Open the live practice beta](https://crowd-sand.vercel.app/) to try the flows yourself.*
+
 [![Backend checks](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/backend.yml)
 [![Practice build](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml/badge.svg?branch=main)](https://github.com/0xMudit/CROWD/actions/workflows/practice.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-5475cb)](LICENSE)
@@ -45,7 +51,7 @@ Practice accounts share a database. Use fictional details and photos you can sha
 
 ## How does it look on web and mobile?
 
-[![Web marketplace. Launch the demo, follow a bid or compare live auction listings.](docs/images/marketplace.jpg)](https://crowd-sand.vercel.app/)
+[![Auction catalog with category navigation, filters, close times and current prices. Open the live practice marketplace to bid.](docs/images/auction-listings.jpg)](https://crowd-sand.vercel.app/)
 
 <table>
 <tr><th width="58%">Web · Check a seller’s reputation</th><th width="21%">Mobile · Discover</th><th width="21%">Mobile · Inspect a bid</th></tr>
@@ -82,13 +88,13 @@ In the default scenario, 98% of one million outstanding requests are public read
 
 ## What did we verify?
 
-[![109 passing tests across three recorded CI runs on 14 December 2026. Backend 73, web client 31 and hosted guide 5.](docs/diagrams/test-runs.svg)](https://crowd-sand.vercel.app/docs#results)
+[![114 passing tests across three GitHub Actions runs on 14 December 2026. Backend 76, web client 32 and practice portfolio screen 6.](docs/diagrams/test-runs.svg)](https://crowd-sand.vercel.app/docs#results)
 
 | Recorded run | What the tests exercise |
 | --- | --- |
-| [73 backend tests](https://github.com/0xMudit/CROWD/actions/runs/49215229166) | Concurrent bids, retries, orders, provider adapters, streams, notifications, workers and scoring |
-| [31 web tests](https://github.com/0xMudit/CROWD/actions/runs/49212543581) | Browsing, forms, checkout, seller tools, accessibility, API behavior and discovery |
-| [5 hosted guide tests](https://github.com/0xMudit/CROWD/actions/runs/49215229251) | Role selection, gallery, bid example, story navigation and architecture controls |
+| [76 backend tests](https://github.com/0xMudit/CROWD/actions/runs/49229721387) | Concurrent bids, retries, orders, provider adapters, streams, notifications, workers, discovery and scoring |
+| [32 web tests](https://github.com/0xMudit/CROWD/actions/runs/49228545964) | Browsing, forms, checkout, seller tools, accessibility, API behavior and discovery |
+| [6 practice portfolio tests](https://github.com/0xMudit/CROWD/actions/runs/49228545884) | Role selection, the portfolio walkthrough, live site links and mobile overview |
 
 ### Did every auction record the right leader?
 
@@ -129,7 +135,7 @@ Open [localhost on port 8088](http://127.0.0.1:8088) and follow the [buyer and s
 | Rebuild the live web application from source | [Vercel assembly and database setup](deploy/vercel/README.md) |
 | Run the API, migrations and seeded data | [Development guide](docs/development.md) |
 | Launch the Expo client | [Mobile setup](mobile/README.md) |
-| Reproduce bid contention in isolation | [Load testing and results](docs/performance-testing.md) |
+| Reproduce bid contention in isolation | [Load testing and results](docs/performance-testing.md) · [Run on GitHub Actions](.github/workflows/auction-load.yml) |
 | Check what CI runs | [Backend](.github/workflows/backend.yml) · [Hosted build](.github/workflows/practice.yml) |
 
 ## What remains before a commercial launch?

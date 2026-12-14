@@ -2,19 +2,19 @@
   <title>Passed checks by CI suite on 14 December 2026</title>
   <defs><linearGradient id="base" x2="1" y2="1"><stop stop-color="#132541"/><stop offset="1" stop-color="#09101E"/></linearGradient></defs>
   <rect x="1" y="1" width="1078" height="284" rx="24" fill="url(#base)" stroke="#314963"/>
-  <text x="42" y="51" font-size="32" fill="#F6FAFF" font-weight="700" text-anchor="start">109 passing tests across three CI suites</text>
+  <text x="42" y="51" font-size="32" fill="#F6FAFF" font-weight="700" text-anchor="start">114 passing tests across three CI suites</text>
   <text x="1038" y="49" font-size="17" fill="#7AC8FF" font-weight="700" text-anchor="end">14 DEC 2026</text>
   <text x="42" y="81" font-size="19" fill="#B8C9E3" font-weight="400" text-anchor="start">Share of passing tests in the linked runs</text>
   <text x="42" y="128" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">Backend</text>
   <rect x="248" y="111" width="678" height="18" rx="9" fill="#213551" stroke="none"/>
-  <rect x="248" y="111" width="454.07339449541286" height="18" rx="9" fill="#69E4C4" stroke="none"/>
-  <text x="1036" y="128" font-size="19" fill="#69E4C4" font-weight="700" text-anchor="end">73 passed</text>
+  <rect x="248" y="111" width="452" height="18" rx="9" fill="#69E4C4" stroke="none"/>
+  <text x="1036" y="128" font-size="19" fill="#69E4C4" font-weight="700" text-anchor="end">76 passed</text>
   <text x="42" y="182" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">Web client</text>
   <rect x="248" y="165" width="678" height="18" rx="9" fill="#213551" stroke="none"/>
-  <rect x="248" y="165" width="192.8256880733945" height="18" rx="9" fill="#7AC8FF" stroke="none"/>
-  <text x="1036" y="182" font-size="19" fill="#7AC8FF" font-weight="700" text-anchor="end">31 passed</text>
-  <text x="42" y="236" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">Hosted guide</text>
+  <rect x="248" y="165" width="190.3157894736842" height="18" rx="9" fill="#7AC8FF" stroke="none"/>
+  <text x="1036" y="182" font-size="19" fill="#7AC8FF" font-weight="700" text-anchor="end">32 passed</text>
+  <text x="42" y="236" font-size="21" fill="#F6FAFF" font-weight="600" text-anchor="start">Practice portfolio screen</text>
   <rect x="248" y="219" width="678" height="18" rx="9" fill="#213551" stroke="none"/>
-  <rect x="248" y="219" width="31.100917431192663" height="18" rx="9" fill="#BBA8FF" stroke="none"/>
-  <text x="1036" y="236" font-size="19" fill="#BBA8FF" font-weight="700" text-anchor="end">5 passed</text>
+  <rect x="248" y="219" width="35.68421052631579" height="18" rx="9" fill="#BBA8FF" stroke="none"/>
+  <text x="1036" y="236" font-size="19" fill="#BBA8FF" font-weight="700" text-anchor="end">6 passed</text>
 </svg>

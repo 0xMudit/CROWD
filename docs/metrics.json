@@ -3,24 +3,24 @@
   "suites": [
     {
       "name": "Backend",
-      "passed": 73,
-      "run": "49215229166",
-      "commit": "6ec7578",
+      "passed": 76,
+      "run": "49229721387",
+      "commit": "3aff7c7",
       "detail": "Bid conflicts, settlement, orders, notifications, discovery and provider adapters."
     },
     {
       "name": "Web client",
-      "passed": 31,
-      "run": "49212543581",
-      "commit": "82dd76b",
+      "passed": 32,
+      "run": "49228545964",
+      "commit": "087fa84",
       "detail": "Browsing, seller tools, checkout, accessibility, API behavior and ranking."
     },
     {
-      "name": "Hosted guide",
-      "passed": 5,
-      "run": "49215229251",
-      "commit": "6ec7578",
-      "detail": "The project tour, gallery, bid example, bidding story and interactive system map."
+      "name": "Practice portfolio screen",
+      "passed": 6,
+      "run": "49228545884",
+      "commit": "087fa84",
+      "detail": "Role selection, portfolio walkthrough, live site links and mobile overview."
     }
   ],
   "workloads": [
