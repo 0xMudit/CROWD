@@ -115,13 +115,13 @@ function ResearchAnswer({index}:{index:number}){
 }
 
 export default function Docs(){
- const [hash,choose]=useState(location.hash.slice(1)),[query,search]=useState('')
+ const [hash,choose]=useState(location.hash.slice(1)||(location.pathname.startsWith('/benchmarks')?'results':'')),[query,search]=useState('')
  const topic=topics.find(t=>t[0]===hash)??topics[0]
  const [id,title,Icon,lead,action,url,sections]=topic
  const term=query.trim().toLowerCase()
  const matches=topics.filter(t=>[t[1],t[3],...t[6].flat(),t[0]==='engineering'?JSON.stringify(research):''].join(' ').toLowerCase().includes(term))
  useEffect(()=>{
-   const change=()=>{choose(location.hash.slice(1));search('');window.scrollTo({top:0,behavior:'instant'})}
+   const change=()=>{choose(location.hash.slice(1)||(location.pathname.startsWith('/benchmarks')?'results':''));search('');window.scrollTo({top:0,behavior:'instant'})}
    window.addEventListener('hashchange',change)
    return ()=>window.removeEventListener('hashchange',change)
  },[])
