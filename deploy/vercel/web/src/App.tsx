@@ -1,4 +1,3 @@
-import { Portfolio } from './components/Portfolio'
 import {SellerPage, Following} from './components/SellerPage'
 import {currentItem,openItem} from './lib/item'
 import {Messages, InboxLink} from './components/Messages'
@@ -277,7 +276,6 @@ function App() {
        <SearchLibrary/>
       </main>:<main id="top">
         <div id="discover">
-          {publicPractice && !user && !itemId && !location.search && <Portfolio signIn={() => setAuthOpen(true)}/>}
 
           {connection === 'offline' && <p role="alert">Unable to connect. Refresh to reconnect to the marketplace.</p>}
           {import.meta.env.VITE_PRIVATE_BETA === 'true' && !publicPractice && user?.email === 'studio@example.com' &&

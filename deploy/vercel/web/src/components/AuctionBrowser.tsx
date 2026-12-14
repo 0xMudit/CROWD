@@ -1,3 +1,4 @@
+import { Portfolio } from './Portfolio'
 import {itemPath,openItem as openAuction} from '../lib/item'
 import { SearchTools } from './SearchTools';
 import './filters.css';
@@ -240,6 +241,8 @@ function Catalog(props:BrowserProps) {
   return (
     <section className="shop" aria-labelledby="auctions-title">
       {searchHost?createPortal(search,searchHost):import.meta.env.VITE_PUBLIC_PRACTICE!=='true'&&search}
+      {import.meta.env.VITE_PUBLIC_PRACTICE === 'true' && !isAuthenticated && !filtered && filters.page === 1 &&
+        <Portfolio signIn={props.onSignIn}/> }
       <nav className="departments" aria-label="Shop by category">
        {['',...categories].map(c=><button key={c} aria-pressed={filters.category===c} onClick={()=>update({category:c,page:1})}>{c.replaceAll('_',' ')||'All auctions'}</button>)}
       </nav>
