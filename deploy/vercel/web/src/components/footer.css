@@ -34,6 +34,6 @@
  .utility-strip{font-size:11px;gap:4px}.utility-strip a:last-child{display:none}
  .utility-strip a{gap:4px;white-space:nowrap}
  .query-tools{gap:8px 16px}.query-library{padding:13px}.query-library button svg{display:none}
- .arch nav{flex-wrap:wrap;gap:14px}
+
 }
 @media(max-width:385px){.utility-strip a svg,.end-line span svg{display:none}.utility-strip span{max-width:190px}}

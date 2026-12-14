@@ -1,36 +1,172 @@
-import {useEffect,useState} from "react"
-import {Button} from "./ui/button"
-import {ArrowDown, Layers3} from "lucide-react"
+import { useEffect, useState } from 'react'
+import {
+  ArrowRight, ArrowUpRight, BookOpen, Braces, Camera, ChartNoAxesCombined,
+  CheckCheck, ChevronLeft, ChevronRight, Code2, Database, FileCheck2, Gavel,
+  Layers3, ListFilter, LockKeyhole, Monitor, PackageCheck, ScanSearch, Search,
+  Server, ShieldCheck, SlidersHorizontal, Sparkles, Timer, WandSparkles,
+} from 'lucide-react'
+import { Button } from './ui/button'
 import Footer from './Footer'
-const flows=[
- {name:"Bid integrity",title:"Two bidders. One winning price.",lead:"Follow a bid from the browser to the winning order.",steps:[
- ["01","React web client","A confirmed bid includes an amount in integer paise and a unique retry key. The client polls the lot every five seconds."],
- ["02","Vercel · FastAPI","The practice API validates the session and request, checks the retry key and rejects bids from the seller."],
- ["03","Supabase · PostgreSQL","A row lock serializes writes to the same auction. The transaction checks the current minimum, records the bid and updates the leader. Other lots can proceed independently."],
- ["04","Settlement","Requests for the catalog or orders trigger bounded settlement. The highest valid bid wins once the timer expires and the reserve is met. Checkout is simulated."]]},
- {name:"Recommendations",title:"Two ways to learn preferences.",lead:"A temporary spotlight and an optional cross-device profile use different models.",steps:[
- ["01","Session spotlight","Online logistic regression updates category and price-band weights on this device. Views, saves, bids and explicit feedback adjust the spotlight."],
- ["02","Consent boundary","Enable account picks to retain up to 200 interaction signals. The ranking window covers the last 30 days. Turning it off removes these signals and the experiment assignment."],
- ["03","Rocchio ranking","Title tokens, category, condition and price form a preference vector. A seven-day half-life discounts older signals. The service scores up to 500 eligible lots."],
- ["04","A/B measurement","UUID parity assigns relevance or variety. Variety promotes other categories after two similar items. The admin view compares accounts opening a first-set pick within 24 hours."]]},
- {name:"Search",title:"Explore by words or pixels.",lead:"Two lightweight matchers run inside the API without an external inference service.",steps:[
- ["01","Concept search","A small dictionary maps Hindi, Hinglish and English terms to common product concepts. Price phrases limit candidates."],
- ["02","Image processing","The API validates a still image of up to 2 MB, normalizes it in memory and compares its colour layout and brightness gradients with catalog covers."],
- ["03","Candidate selection","Search checks live, visible lots. Photo matching scans up to 100 candidates, rejects distant matches and returns up to six results. It cannot authenticate products."]]},
- {name:"Model operations",title:"From training to review.",lead:"The price model is trained offline. Inference and aggregate monitoring run on Vercel.",steps:[
- ["01","Faker · 960 sales","Eight categories each have 96 training sales and 24 holdout sales. Generated examples stay separate from the auction database."],
- ["02","MLflow · Local registry","The training script logs parameters and holdout errors. A versioned JSON file with a SHA-256 digest carries coefficients to the release. Admin shows a read-only registry snapshot."],
- ["03","Seller forecast","A regularized regression estimates log closing-price uplift from item condition and starting price. Its synthetic mean absolute error is ₹3,983.78. It never sets the winner or changes a bid."],
- ["04","Bidding review","The admin report flags bursts and concentrated activity. With at least 20 prior lots, a median absolute deviation baseline adds an anomaly check. Signals do not trigger penalties."]]}
-]
-export default function Architecture(){
- const [active,set]=useState(0),flow=flows[active]
- useEffect(()=>{document.title="CROWD · System architecture"},[])
- return <><main className="arch">
- <nav><a href="/" className="arch-logo">CROWD<span>.</span></a><a href="/docs">Docs</a><a href="https://github.com/0xMudit/CROWD">GitHub</a><a href="/">Explore auctions →</a></nav>
- <header><p><Layers3 size={18}/> SYSTEM ARCHITECTURE</p><h1>Inside CROWD</h1><div>India-first practice auctions on Vercel, backed by FastAPI and PostgreSQL. Select a flow to see how the system handles it.</div></header>
- <div className="arch-tabs">{flows.map((f,i)=><Button key={f.name} variant="ghost" aria-pressed={i===active} onClick={()=>set(i)}>{f.name}</Button>)}</div>
- <section aria-live="polite"><aside><p>FLOW / 0{active+1}</p><h2>{flow.title}</h2><div>{flow.lead}</div></aside>
- <div>{flow.steps.map(([id,title,copy],i)=><div key={title}>{i>0&&<ArrowDown className="flow-arrow"/>}<article><span>{id}</span><div><h3>{title}</h3>{copy}</div></article></div>)}</div></section>
- </main><Footer/></>
+import StackArt from './StackArt'
+import './architecture.css'
+
+const github = 'https://github.com/0xMudit/CROWD'
+const flows = [
+  {
+    id: 'bidding', label: 'Bid integrity', icon: Gavel,
+    title: 'How a bid becomes a winning order',
+    href: '/docs#engineering', more: 'Try the bid example',
+    steps: [
+      [Monitor, 'Web client', 'React · TypeScript', 'A buyer bids ₹2,000',
+        'The browser sends 200,000 paise and a unique retry key. It checks the listing every five seconds so the buyer can see when the price changes.',
+        'POST', '/v1/auctions/{id}/bids', 'web/src/components/AuctionDetail.tsx'],
+      [Server, 'Auction API', 'FastAPI · Vercel', 'The API checks the request',
+        'The server checks the buyer’s session and prevents sellers from bidding on their own listings. If a reply was lost, the same key and amount recover the original receipt.',
+        'Header', 'Idempotency-Key', 'web/src/lib/api.ts'],
+      [Database, 'Database', 'PostgreSQL · Supabase', 'Two buyers see the same minimum',
+        'A row lock lets one transaction update this auction at a time. Once the first ₹2,000 bid commits, the next buyer needs ₹2,100. Other auctions can accept bids independently.',
+        'SQL', 'SELECT … FOR UPDATE', 'backend/crowd/services.py'],
+      [PackageCheck, 'Settlement', 'Practice order', 'The clock runs out',
+        'Catalog and order requests trigger settlement in small batches. If the highest eligible bid meets the reserve, the winner receives a practice order. No money changes hands.',
+        'Outcome', 'Order or no sale', 'api/index.py'],
+    ],
+  },
+  {
+    id: 'recommendations', label: 'Recommendations', icon: Sparkles,
+    title: 'How a save shapes your next suggestion',
+    href: '/docs#learning', more: 'Explore personalization',
+    steps: [
+      [Monitor, 'Session picks', 'On this device', 'A shopper saves a watch',
+        'With personalization enabled, a small logistic model updates category and price preferences as the buyer views, saves or bids. These session picks work without saving a profile on the server.',
+        'Signals', 'View · Save · Bid', '/mobile/shared/discovery.ts'],
+      [LockKeyhole, 'Consent', 'Account opt-in', 'The buyer chooses what carries over',
+        'Account picks are optional. With consent, the service keeps up to 200 signals and ranks using the last 30 days. Turning it off deletes those signals and the experiment assignment.',
+        'History', 'Up to 200 signals', 'backend/crowd/discovery_api.py'],
+      [SlidersHorizontal, 'Ranking', 'Rocchio model', 'Older interests fade',
+        'The service compares up to 500 eligible listings with a profile built from words, category, condition and price. An interaction from a week ago counts half as much as a new one.',
+        'Half-life', '7 days', 'backend/crowd/discovery_api.py'],
+      [ChartNoAxesCombined, 'A/B test', 'Ranking comparison', 'Do more varied picks help?',
+        'An account ID assigns one of two rankings. One introduces other categories after two similar items. The admin report compares how often buyers open a first-set pick within 24 hours.',
+        'Measure', 'Opens within 24 hours', 'backend/crowd/insights.py'],
+    ],
+  },
+  {
+    id: 'search', label: 'Search', icon: Search,
+    title: 'How a word or a photo finds a listing',
+    href: '/docs#search', more: 'Read the search guide',
+    steps: [
+      [ScanSearch, 'Search input', 'Words or image', 'A buyer looks for a watch',
+        'Type “ghadi under ₹5000” or choose a still image up to 2 MB. The two search modes run inside the API without an external image or language service.',
+        'Input', 'Text or photo', 'web/src/components/SearchTools.tsx'],
+      [Camera, 'Matching', 'Concepts · Pixels', 'Each input takes its own path',
+        'A dictionary connects Hindi, Hinglish and English terms and extracts a price limit. For a photo, the API checks the file and compares colour layout and changes in brightness with cover images.',
+        'Processing', 'In memory', 'backend/crowd/find.py'],
+      [ListFilter, 'Results', 'Live listings', 'Only available lots appear',
+        'Photo search checks up to 100 live, visible candidates. It drops weak matches and returns up to six listings. Visual similarity cannot establish whether a product is authentic.',
+        'Photo matches', 'Up to 6 listings', 'backend/crowd/find.py'],
+    ],
+  },
+  {
+    id: 'models', label: 'Model operations', icon: Layers3,
+    title: 'How a price estimate reaches the seller',
+    href: '/docs#engineering', more: 'Read the research',
+    steps: [
+      [Database, 'Training data', 'Faker · Offline', 'Start with synthetic sales',
+        'Each of eight categories gets 96 training examples and 24 held back for evaluation. These generated sales stay separate from live auction records.',
+        'Dataset', '960 synthetic sales', '/backend/crowd/train_demo.py'],
+      [FileCheck2, 'Model registry', 'MLflow · Local', 'Record what changed',
+        'The training script logs parameters and evaluation errors. A versioned JSON file carries the coefficients and a SHA-256 digest. The admin view shows a read-only snapshot.',
+        'Artifact', 'Versioned weights', '/backend/crowd/registry.py'],
+      [WandSparkles, 'Forecast', 'Regression', 'Suggest a closing price',
+        'The model uses starting price and item condition to estimate the closing price. Its mean absolute error on synthetic examples is ₹3,983.78. Estimates cannot change bids or decide winners.',
+        'Use', 'Seller guidance only', '/backend/crowd/pricing.py'],
+      [ShieldCheck, 'Review', 'Admin report', 'Keep review separate from pricing',
+        'The dashboard also flags bursts of bids and concentrated activity. After 20 prior lots, a statistical check compares activity with its usual range. A flag never triggers an automatic penalty.',
+        'Decision', 'Human review', 'backend/crowd/insights.py'],
+    ],
+  },
+] as const
+
+const flowIndex = () => Math.max(0, flows.findIndex(flow => flow.id === window.location.hash.slice(1)))
+
+export default function Architecture() {
+  const [index, choose] = useState(flowIndex)
+  const [step, inspect] = useState(0)
+  const flow = flows[index]
+  const [Icon, , , title, copy, key, value, source] = flow.steps[step]
+  const end = step === flow.steps.length - 1
+  const path = source.startsWith('/') ? source : '/deploy/vercel/' + source
+
+  useEffect(() => {
+    document.title = 'Inside CROWD · System architecture'
+    function sync() { choose(flowIndex()); inspect(0) }
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  return <>
+    <main className="atlas">
+      <nav aria-label="Project">
+        <a href="/" className="atlas-brand"><img src="/favicon.svg" alt=""/>CROWD</a>
+        <a href="/docs"><BookOpen/> Docs</a>
+        <a href={github}><Code2/> GitHub</a>
+        <a className="atlas-open" href="/">Marketplace <ArrowUpRight/></a>
+      </nav>
+      <header>
+        <div className="atlas-intro">
+          <div className="atlas-kicker"><Layers3/> System architecture</div>
+          <h1>Inside <span>CROWD</span></h1>
+          <p>Follow a bid from the browser to the winning order. See how CROWD finds listings, suggests items and estimates prices.</p>
+          <a href="/docs#engineering">Read the engineering Q&amp;A <ArrowRight/></a>
+        </div>
+        <StackArt/>
+      </header>
+      <div className="atlas-nav" role="group" aria-label="System flows">
+        {flows.map(({id, label, icon: Symbol}, i) =>
+          <button key={id} aria-pressed={index === i} onClick={() => {
+            if (index !== i) window.location.hash = id
+          }}><Symbol/>{label}</button>
+        )}
+      </div>
+      <section className="atlas-board" aria-label={flow.label}>
+        <div className="atlas-heading">
+          <div><small>Flow 0{index + 1} / 04</small><h2>{flow.title}</h2></div>
+          <div className="atlas-move">
+            <Button variant="outline" aria-label="Previous step" disabled={!step} onClick={() => inspect(step - 1)}><ChevronLeft/></Button>
+            <Button variant="outline" aria-label={end ? 'Restart flow' : 'Next step'} onClick={() => inspect(end ? 0 : step + 1)}>
+              {end ? 'Restart' : 'Next step'} <ChevronRight/>
+            </Button>
+          </div>
+        </div>
+        <div className="atlas-map" role="group" aria-label="Choose a step">
+          {flow.steps.map(([Symbol, name, tech], i) =>
+            <div key={name} data-order={i} className={'atlas-stage' + (i < step ? ' visited' : '')}>
+              <button aria-pressed={i === step} onClick={() => inspect(i)}>
+                <span className="atlas-symbol"><Symbol/></span>
+                <span><strong>{name}</strong><small>{tech}</small></span>
+              </button>
+              {i < flow.steps.length - 1 && <span className="atlas-wire" aria-hidden="true"><ChevronRight/></span>}
+            </div>
+          )}
+        </div>
+        <article aria-live="polite" aria-atomic="true" data-order={step}>
+          <div className="atlas-info">
+            <small><Icon/> Step 0{step + 1} of 0{flow.steps.length}</small>
+            <h3>{title}</h3>
+            <p>{copy}</p>
+          </div>
+          <div className="atlas-inspect">
+            <small><Braces/>{key}</small><code>{value}</code>
+            <a href={github + '/blob/main' + path}>View source <ArrowUpRight/></a>
+          </div>
+        </article>
+      </section>
+      <div className="atlas-notes">
+        <a href={flow.href}><BookOpen/>{flow.more}<ArrowRight/></a>
+        <a href={github + '/blob/main/docs/performance-testing.md'}><Timer/>Load test results<ArrowUpRight/></a>
+        <a href={github + '/blob/main/backend/tests/test_marketplace.py'}><CheckCheck/>Auction tests<ArrowUpRight/></a>
+      </div>
+    </main>
+    <Footer/>
+  </>
 }
