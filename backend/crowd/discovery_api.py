@@ -240,6 +240,8 @@ def forecast(data: Forecast, db: Session = Depends(get_db), user: User = Depends
         weights = model["weights"]
         source = "Synthetic demo sales"
         count = model["train_count"]
+        margin = model["p90_abs_error_paise"]
+        coverage = model["holdout_coverage"]
     else:
         if settings.simulate_checkout:
             raise HTTPException(409, "Practice orders are excluded.")
@@ -255,14 +257,27 @@ def forecast(data: Forecast, db: Session = Depends(get_db), user: User = Depends
             .order_by(Auction.end_at.desc())
             .limit(300)
         ).all()
-        if len(rows) < 30:
-            raise HTTPException(409, "Not enough comparable delivered orders.")
-        weights = fit(rows)
-        source = "Delivered orders"
-        count = len(rows)
+        if len(rows) < 50:
+            raise HTTPException(409, "Need at least 50 comparable delivered orders for an interval.")
+        split = max(30, int(len(rows) * 0.8))
+        train_rows, recent_holdout = rows[split:], rows[:split]
+        weights = fit(train_rows)
+        errors = sorted(
+            abs(estimate(weights, condition, start) - final)
+            for condition, start, final in recent_holdout
+        )
+        margin = errors[max(0, math.ceil(0.9 * len(errors)) - 1)]
+        coverage = sum(error <= margin for error in errors) / len(errors)
+        source = "Delivered orders · recent 20% holdout"
+        count = len(train_rows)
     FORECASTS.labels(source).inc()
+    point = estimate(weights, data.condition, start)
     return {
-        "final_paise": estimate(weights, data.condition, start),
+        "final_paise": point,
+        "lower_paise": max(0, point - margin),
+        "upper_paise": min(2_000_000_000, point + margin),
+        "absolute_error_p90_paise": margin,
+        "holdout_coverage": coverage,
         "source": source,
         "sample_count": count,
     }

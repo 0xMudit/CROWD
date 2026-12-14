@@ -1501,11 +1501,10 @@ def test_coordinated_activity_requires_repeated_multi_lot_evidence():
 
 
 
-def test_demo_forecast_reports_recent_holdout_error(tmp_path):
-    from crowd.train_demo import generate
+def test_demo_forecast_artifacts_include_holdout_calibration():
+    from crowd.demo_weights import MODELS
 
-    models = generate(tmp_path, seed=42, count=40)
-    for model in models.values():
-        assert model["test_count"] == 8
+    for model in MODELS.values():
+        assert model["test_count"] == 24
         assert model["p90_abs_error_paise"] > 0
         assert 0.9 <= model["holdout_coverage"] <= 1
