@@ -1381,7 +1381,7 @@ def test_cashfree_checkout_is_idempotent_and_signed_success_pays_order(client, m
 
 def test_discovery_opt_in_ranking_and_forget(client):
     seller, auth = register(client, "discovery-seller@example.com")
-    _, buyer = register(client, "discovery-buyer@example.com")
+    buyer_profile, buyer = register(client, "discovery-buyer@example.com")
     assert client.post(
         "/v1/seller/verification/demo", headers=auth, json={"pan": "ABCDE1234F"}
     ).is_success
@@ -1464,14 +1464,14 @@ def test_discovery_opt_in_ranking_and_forget(client):
     with engine.connect() as conn:
         assert conn.scalar(
             text("SELECT count(*) FROM user_events WHERE user_id = :user_id"),
-            {"user_id": buyer["id"]},
+            {"user_id": buyer_profile["id"]},
         ) == 1
     assert client.put(base + "preferences", headers=buyer, json={"enabled": False}).is_success
     assert not picks()["enabled"]
     with engine.connect() as conn:
         assert conn.scalar(
             text("SELECT count(*) FROM user_events WHERE user_id = :user_id"),
-            {"user_id": buyer["id"]},
+            {"user_id": buyer_profile["id"]},
         ) == 0
 
 
