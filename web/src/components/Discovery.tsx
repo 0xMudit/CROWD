@@ -147,11 +147,17 @@ export function PricePreview({
             const result = await api.forecast(category, condition, start);
             setMessage(
                 money(result.final_paise) +
-                    " estimated closing price if sold · " +
+                    " estimate · likely range " +
+                    money(result.lower_paise) +
+                    "–" +
+                    money(result.upper_paise) +
+                    " · P90 holdout error " +
+                    money(result.absolute_error_p90_paise) +
+                    " · " +
                     result.source +
                     " (" +
                     result.sample_count +
-                    ") · Advisory only",
+                    " training rows) · Advisory only",
             );
         } catch (e) {
             setMessage(e instanceof Error ? e.message : "Estimate unavailable");
