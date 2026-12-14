@@ -1,11 +1,12 @@
 """Seller performance and moderator-only review signals."""
 
 from datetime import timedelta
+from hashlib import sha256
 from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import distinct, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, distinct, func, select
+from sqlalchemy.orm import Session, aliased
 
 
 from crowd.database import get_db
@@ -87,6 +88,11 @@ def signals(count, unique, top, seconds):
     return reasons
 
 
+def coordinated_activity(shared_lots, paired_bids):
+    """Return whether repeated overlap is worth a moderator review."""
+    return shared_lots >= 3 and paired_bids >= 6
+
+
 def velocity_limit(samples):
     """Robust reference distribution of bids per bidder per lot."""
     if len(samples) < 20:
@@ -145,6 +151,52 @@ def review(db: Session = Depends(get_db), user: User = Depends(current_user)):
             flags.append(
                 {"auction_id": lot, "bids": int(total), "bidders": unique, "reasons": reasons}
             )
+    # Repeated overlap between two bidders on one seller's auctions is a
+    # reviewer clue, never a verdict. Only pseudonymous account references leave SQL.
+    peer = aliased(Bid)
+    cutoff_pair = now_utc() - timedelta(days=30)
+    pair_groups = db.execute(
+        select(
+            Auction.seller_id,
+            Bid.bidder_id,
+            peer.bidder_id,
+            func.count(distinct(Auction.id)).label("shared_lots"),
+            func.count(distinct(Bid.id)).label("left_bids"),
+            func.count(distinct(peer.id)).label("right_bids"),
+        )
+        .select_from(Bid)
+        .join(
+            peer,
+            and_(
+                Bid.auction_id == peer.auction_id,
+                Bid.bidder_id < peer.bidder_id,
+                Bid.created_at >= cutoff_pair,
+                peer.created_at >= cutoff_pair,
+            ),
+        )
+        .join(Auction, Auction.id == Bid.auction_id)
+        .where(Auction.visibility == "visible")
+        .group_by(Auction.seller_id, Bid.bidder_id, peer.bidder_id)
+        .having(
+            func.count(distinct(Auction.id)) >= 3,
+            func.count(distinct(Bid.id)) + func.count(distinct(peer.id)) >= 6,
+        )
+        .order_by(func.count(distinct(Auction.id)).desc())
+        .limit(50)
+    )
+    relationships = [
+        {
+            "seller_ref": sha256(str(seller).encode()).hexdigest()[:8],
+            "bidder_refs": [
+                sha256(str(left).encode()).hexdigest()[:8],
+                sha256(str(right).encode()).hexdigest()[:8],
+            ],
+            "shared_lots": int(lots),
+            "paired_bids": int(left_bids + right_bids),
+            "signal": "Same bidders appeared on multiple lots from one seller",
+        }
+        for seller, left, right, lots, left_bids, right_bids in pair_groups
+    ]
     cohorts = db.execute(
         select(DiscoveryConsent.variant, func.count(), func.count(DiscoveryConsent.opened_at))
         .where(DiscoveryConsent.served_at >= now_utc() - timedelta(days=30))
@@ -152,6 +204,7 @@ def review(db: Session = Depends(get_db), user: User = Depends(current_user)):
     )
     return {
         "flags": flags,
+        "relationships": relationships,
         "example":signals(16,2,12,45),
         "registry": {"name":"crowd-demo-price","version":1,"run":"c63a94ab38e54bd7978bf9584a67cd64","training":sum(m["train_count"] for m in MODELS.values()),"holdout":sum(m["test_count"] for m in MODELS.values())},
         "experiment": [{"variant": v, "accounts": n, "opened": o} for v, n, o in cohorts],

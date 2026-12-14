@@ -266,7 +266,7 @@ export async function request<T>(
 export type Suggestion = { id:string; title:string; image_urls:string[]; price_paise:number; reason:string; end_at:string };
 export type Insight = {gross_paise:number;paid:number;ended:number;bids:number;bidders:number;live_saves:number;categories:{category:string;bids:number}[]};
 export type Match = {id:string;title:string;city:string;price_paise:number;image_urls:string[]};
-export type Review = {example:string[];registry:{name:string;version:number;run:string;training:number;holdout:number};flags:{auction_id:string;bids:number;bidders:number;reasons:string[]}[];experiment:{variant:string;accounts:number;opened:number}[];synthetic_mae_paise:Record<string,number>};
+export type Review = {example:string[];registry:{name:string;version:number;run:string;training:number;holdout:number};flags:{auction_id:string;bids:number;bidders:number;reasons:string[]}[];relationships:{seller_ref:string;bidder_refs:string[];shared_lots:number;paired_bids:number;signal:string}[];experiment:{variant:string;accounts:number;opened:number}[];synthetic_mae_paise:Record<string,number>};
 export const api = {
   insights:()=>request<Insight>('/v1/discovery/seller'),
   reviewSignals:()=>request<Review>('/v1/discovery/review'),

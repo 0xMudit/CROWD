@@ -1485,3 +1485,13 @@ def test_visual_rejects_weak_neighbors(tmp_path, monkeypatch):
     strong = {"image_urls": ["red.jpg"]}
     assert find.visual(raw, "JPEG", [weak]) == []
     assert find.visual(raw, "JPEG", [weak, strong]) == [strong]
+
+
+
+
+def test_coordinated_activity_requires_repeated_multi_lot_evidence():
+    from crowd.insights import coordinated_activity
+
+    assert not coordinated_activity(1, 20)
+    assert not coordinated_activity(3, 5)
+    assert coordinated_activity(3, 6)
