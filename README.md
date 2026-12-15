@@ -2,7 +2,11 @@
 
 <div align="center">
 
-**An Indian auction marketplace with a live practice demo and a React Native client.**
+<h1>CROWD · Real-time auctions</h1>
+
+**Run a practice auction and see how FastAPI and PostgreSQL handle competing bids, duplicate requests and live updates.**
+
+[Marketplace tests](backend/tests/test_marketplace.py) · [Performance notes](docs/performance-testing.md)
 
 [**Try CROWD**](https://crowd-sand.vercel.app/) &nbsp; · &nbsp; [**Shopping assistant**](https://crowd-sand.vercel.app/ml-lab) &nbsp; · &nbsp; [**Photo walkthrough**](https://crowd-sand.vercel.app/docs) &nbsp; · &nbsp; [**System architecture**](https://crowd-sand.vercel.app/architecture) &nbsp; · &nbsp; [**1M design target**](https://crowd-sand.vercel.app/architecture#scale) &nbsp; · &nbsp; [**Test dashboard**](https://crowd-sand.vercel.app/docs#results)
 
